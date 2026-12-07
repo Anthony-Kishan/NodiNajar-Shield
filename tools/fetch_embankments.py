@@ -15,12 +15,19 @@ from __future__ import annotations
 
 import json
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+OVERPASS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
 BOX = (24.00, 89.60, 24.72, 89.92)  # south, west, north, east
 FILTERS = [
     'way["man_made"="dyke"]', 'way["man_made"="embankment"]', 'way["embankment"="yes"]', 'way["dike"="yes"]',
@@ -28,21 +35,53 @@ FILTERS = [
 ]
 
 
+def _post(url: str, query: str) -> dict:
+    req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": query}).encode(),
+                                 headers={"User-Agent": "NodiNajar-Shield/1.0 (hackathon research)",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=200) as r:
+            body = r.read()
+            status = r.status
+    except urllib.error.HTTPError as ex:
+        raise RuntimeError(f"HTTP {ex.code}: {ex.read()[:200]!r}") from None
+    try:
+        return json.loads(body)
+    except ValueError:
+        raise RuntimeError(f"HTTP {status}, not JSON ({len(body)} bytes): {body[:200]!r}") from None
+
+
+def fetch(query: str) -> list[dict]:
+    errors = []
+    for attempt in range(2):
+        for url in OVERPASS:
+            try:
+                j = _post(url, query)
+                if j.get("remark") and not j.get("elements"):
+                    raise RuntimeError(f"server remark: {j['remark'][:200]}")
+                print(f"  {url}: {len(j.get('elements', []))} ways")
+                return j.get("elements", [])
+            except Exception as ex:  # report and try the next mirror
+                errors.append(f"{url}: {ex}")
+                print(f"  {url}: {ex}")
+        time.sleep(15)
+    sys.exit("Overpass not reachable from here. Errors:\n  " + "\n  ".join(errors) +
+             "\nFallback: open https://overpass-turbo.eu, paste the query printed above, Run, Export > GeoJSON, "
+             "save as data/embankments.geojson.")
+
+
 def main() -> None:
     s, w, n, e = BOX
-    q = "[out:json][timeout:120];(" + "".join(f"{f}({s},{w},{n},{e});" for f in FILTERS) + ");out geom tags;"
-    last = None
-    for url in OVERPASS:
-        try:
-            req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
-                                         headers={"User-Agent": "NodiNajar-Shield/1.0"})
-            with urllib.request.urlopen(req, timeout=180) as r:
-                j = json.loads(r.read())
-            break
-        except Exception as ex:  # try the mirror
-            last = ex
-    else:
-        sys.exit(f"Overpass not reachable: {last}")
+    elements, seen = [], set()
+    # one light query per filter, so no single request times out
+    for f in FILTERS:
+        q = f"[out:json][timeout:90];{f}({s},{w},{n},{e});out geom tags;"
+        print(f"query: {q}")
+        for el in fetch(q):
+            if el["id"] not in seen:
+                seen.add(el["id"])
+                elements.append(el)
+    j = {"elements": elements}
     feats = []
     for el in j["elements"]:
         g = el.get("geometry") or []
