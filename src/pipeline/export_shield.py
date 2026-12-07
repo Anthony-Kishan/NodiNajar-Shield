@@ -16,8 +16,10 @@ import json
 from datetime import date
 from pathlib import Path
 
+from src.compute import bankpanel as bp
 from src.compute import exposure as ex
 from src.compute import hazard as hz
+from src.compute import hazard_v2 as hz2
 from src.compute import outlook as ol
 from src.compute import planner as pl
 
@@ -53,6 +55,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--raw", default=str(ROOT / "data"))
     ap.add_argument("--crews", type=int, default=5)
     ap.add_argument("--shelter", type=int, default=500)
+    ap.add_argument("--budget", type=float, default=25.0, help="emergency protection budget, Tk crore")
+    ap.add_argument("--permutations", type=int, default=200)
     a = ap.parse_args(argv)
     data, raw = Path(a.data), Path(a.raw)
 
@@ -79,13 +83,29 @@ def main(argv: list[str] | None = None) -> None:
     else:
         print("outlook: data/outlook_raw.json missing; run python tools/fetch_outlook.py")
 
-    # ---- ML hazard ----
-    hazard = hz.train_and_predict(stretches, dates, water, rain)
+    # ---- full-bank panel (every 500 m of both banks), noise floor, common mode ----
+    panel = bp.build(banks, segs, len(dates))
+    (data / "bankpanel.json").write_text(json.dumps({
+        "dates": dates, "epsg": panel["epsg"], "common_mode_m": panel["common_mode_m"],
+        "noise_raw": panel["noise_raw"], "noise": panel["noise"],
+        "segments": [{k: v for k, v in sg.items() if k != "map_id"} for sg in panel["segments"]],
+    }))
+    print(f"bank panel: {len(panel['segments'])} segments, noise sigma {panel['noise']['sigma_m']} m, "
+          f"detectable {panel['noise']['detectable_95_m']} m, common mode {panel['common_mode_m']}")
+
+    # ---- ML hazard: v1 kept for comparison, v2 shipped ----
+    hazard_v1 = hz.train_and_predict(stretches, dates, water, rain)
+    hazard_v1["status"] = "SUPERSEDED (kept for comparison; see hazard.json v2)"
+    (data / "hazard_v1.json").write_text(json.dumps(hazard_v1))
+    hazard = hz2.train_and_predict(panel["segments"], dates, {p["id"]: p["level"] for p in stretches},
+                                   permutations=a.permutations)
     hazard["status"] = "PROVISIONAL"
     (data / "hazard.json").write_text(json.dumps(hazard))
-    bt = hazard["backtest"]
-    print(f"hazard: model {hazard['model']}, rows {hazard['n_rows']}, base rate {hazard['base_rate']}, "
-          f"best in back-test {bt['best']}: " + ", ".join(f"{k} brier {v['brier']} auc {v['auc']}" for k, v in bt['models'].items()))
+    ev = hazard["evaluation"]
+    print(f"hazard v2: features {ev['features_chosen']}, rows {hazard['n_rows']}, positives "
+          f"{ev['models']['logistic']['positives']}; " + ", ".join(
+              f"{k} auc {v['auc']} brier {v['brier']} top20 {v['watch'][1]['caught']}/{v['watch'][1]['losses']}"
+              for k, v in ev["models"].items()) + f"; permutation p {ev['permutation_p']}; CI {ev['ci']['auc_95']}")
 
     # ---- exposure ----
     last = len(dates) - 1
@@ -122,10 +142,33 @@ def main(argv: list[str] | None = None) -> None:
                           outlook["river"]["band"] if outlook else "unknown")
         pri.append({"id": h["id"], "level": h["level"], "p": p, **esc,
                     "people_est": e["people_est"], "people_in_high_zone_est": e["people_in_high_zone_est"]})
-    plan = pl.plan(pri, a.crews, a.shelter)
+    centres = {p["id"]: p.get("centre") for p in stretches}
+    for r in pri:
+        r["centre"] = centres.get(r["id"])
+    plan = pl.plan(pri, a.crews, a.shelter, budget_crore=a.budget)
+    recent = {}
+    for p in stretches:
+        h = [v for v in p.get("history_m") or [] if v is not None]
+        recent[p["id"]] = (h[-1] - h[-2]) if len(h) >= 2 else 0.0
+    comparison = pl.compare(pri, a.crews, a.shelter, a.budget, recent_move=recent)
+    sites = [x for x in assets if x.get("kind") == "school"]
+    evac = [x for x in plan["actions"] if x["action"] == "evacuate"]
+    shelter_sites = pl.assign_sites(pri, sites, evac) if sites else None
+    sweep = []
+    for crews in range(0, 11):
+        for shelter in (0, 250, 500, 1000, 2000):
+            sweep.append({"crews": crews, "shelter": shelter,
+                          "greedy": pl.plan(pri, crews, shelter)["expected_people_covered"],
+                          "optimal": pl.optimal(pri, crews, shelter)["expected_people_covered"]})
     priorities = {"scenario": scen, "scenario_from": "river outlook" if outlook else "default (no outlook fetched)",
-                  "generated": date.today().isoformat(), "stretches": pri, "default_plan": plan}
+                  "generated": date.today().isoformat(), "stretches": pri, "default_plan": plan,
+                  "budget_crore": a.budget, "assumptions": {
+                      "cost_crore_per_m": pl.COST_CRORE_PER_M, "stretch_m": pl.STRETCH_M,
+                      "site_capacity": pl.SITE_CAPACITY, "max_walk_km": pl.MAX_WALK_KM, "sources": pl.SOURCES},
+                  "comparison": comparison, "shelter_sites": shelter_sites, "optimality_sweep": sweep}
     (data / "priorities.json").write_text(json.dumps(priorities))
+    print("strategies: " + ", ".join(f"{k} {v['expected_people_covered']}" for k, v in comparison["strategies"].items())
+          + f"; optimum {comparison['optimal_expected_people']}")
     t = exposure["totals"]
     print(f"exposure: {t}; plan ({a.crews} crews, {a.shelter} places) covers {plan['expected_people_covered']} "
           f"of {plan['expected_people_total']} expected people")

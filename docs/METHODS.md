@@ -62,3 +62,23 @@ Daily precipitation from NASA POWER (PRECTOTCORR, MERRA-2 and GEOS-IT) at the bo
 ## Optical days (HLS)
 
 For the optical-and-radar swipe, each pass is paired with the HLS day within 6 days that had the fewest bright, cloud-like pixels on the GIBS tile at the box centre. The choice is recorded in `data/hls_days_2026.json`.
+
+## Full-bank panel, bank-wide shift and noise floor (`src/compute/bankpanel.py`)
+
+The bank position for every 500 m of both outer banks on every pass is rebuilt from the saved bank lines (outermost bank point per 50 m row band, median per 500 m segment; channel switches are left out with the same rules as the radar engine). On some passes the whole bank line shifts together (17 Aug 2026: west bank 75 m toward the river, then back): that is water level or the radar threshold, not land, so the median change of all segments on each bank is removed per pass. The robust spread of what is left is the noise of one 12-day interval; 1.96 times that is the smallest change we call real. Numbers: `bankpanel.json`, Evidence page.
+
+## Erosion-hazard model v2 (`src/compute/hazard_v2.py`)
+
+Probability that a 500 m segment loses at least 30 m of new land (further inland than the bank had ever reached) before the end of the monsoon. Scored with spatial cross-validation on 5 km blocks of bank the model never saw; logistic regression on the signals chosen by that test; boosted trees kept as a challenger. Full results and limits: `docs/MODEL_CARD.md` and the Evidence page. The river outlook escalates alert levels; it is not a model input in v2.
+
+## Response planner (`src/compute/planner.py`)
+
+Crews go to the stretches with the highest chance × people; shelter places then go to the most likely stretches first (each place protects p people in expectation). Budget limits crews at Tk 1 lakh per metre of emergency geobag work (BWDB, Jamalpur, June 2025: 210 m for Tk 2.10 crore). Evacuees are assigned to the nearest OpenStreetMap schools within 3 km, 250 people each (average flood evacuation centre capacity, CCCM Cluster 2022). The same problem is solved exactly as a mixed-integer program to check the instant plan; four strategies are compared on the same resources and replayed on the 2026 season.
+
+## Embankment Guard (`src/compute/embankment.py`, `src/compute/insar.py`)
+
+Engine A: for every 250 m of embankment, the distance to the outer bank line on every pass, its Theil-Sen trend (counted only if larger than the noise floor), days to contact and the hazard of the bank in front. Red: within 100 m or contact within 60 days; amber: within 300 m, contact within 180 days, or the bank in front on the watch list. Engine B: NISAR GUNW interferograms → SBAS least-squares displacement time series (Berardino et al. 2002), coherence ≥ 0.35, mm/yr per section; red when a section sinks at least twice as fast as its neighbours and by 10 mm/yr more. Embankment lines: OpenStreetMap (`tools/fetch_embankments.py`) or a drawn GeoJSON.
+
+## Evidence (`src/pipeline/export_evidence.py`)
+
+Water masks vs NASA OPERA with the "all land" baseline, F1 and kappa; noise floor; model test with bootstrap intervals and a label-permutation test; season replay of the watch list against the dated newspaper record; decision replay of crew strategies; planner vs exact optimum; signals tested and rejected. Optional second sensor: Sentinel-2 bank lines before and after the monsoon (`tools/s2_bankcheck.py`).

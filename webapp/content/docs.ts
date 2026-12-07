@@ -14,12 +14,13 @@ export interface Member { name: string; role: string; email: string; photo?: str
  * Any size works: the page crops every photo to the same circle. Missing photos show initials.
  */
 export const TEAM: { name: string; members: Member[] } = {
-  name: "Team NodiNajar",
+  name: "Team AlphaMatrix",
   members: [
-    { name: "Kishan Modhu", role: "Team lead · ML hazard model", email: "" },
-    { name: "Kazi Majedul Islam", role: "Backend · geospatial pipeline", email: "" },
-    { name: "Mahbub Al Hasan Akib", role: "Radar processing · video", email: "" },
-    { name: "Raihana Ferdosh", role: "Story · video · presentation", email: "" },
+    { name: "Kishan Modhu", role: "Team lead · AI/ML engineer", email: "" },
+    { name: "Kazi Majedul Islam", role: "Full-stack developer", email: "" },
+    { name: "Anika Rahman", role: "Presentation and communication lead", email: "" },
+    { name: "Maisa Monoara Moule", role: "Researcher", email: "" },
+    { name: "Mahbub Al Hasan Akib", role: "Domain expert", email: "" },
   ],
 };
 

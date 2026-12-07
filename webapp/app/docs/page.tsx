@@ -9,7 +9,7 @@ import {
 } from "@/content/docs";
 
 /* ---------- live data shapes (only the fields this page reads) ---------- */
-interface ModelScore { n: number; positives: number; brier: number; precision: number; recall: number; auc: number }
+interface ModelScore { n: number; positives: number; brier: number | null; precision: number | null; recall: number | null; auc: number }
 interface Hazard { model: string; n_rows: number; base_rate: number; status: string; features: { name: string; label: string }[]; backtest: { tested_passes: number[]; best: string; models: Record<string, ModelScore> } }
 interface Exposure { household_size: number; household_source: string; totals: { homes: number; people_est: number; homes_in_high_zone: number; people_in_high_zone_est: number } }
 interface Scorecard { status: string; summary: { counts: Record<string, number>; on_bank: number; hit_rate: number; median_lead_days: number } }
@@ -210,7 +210,7 @@ export default function Docs() {
 
   const kpis = [
     { k: "People in the 36-day forecast zone", v: exposure ? nf(exposure.totals.people_in_high_zone_est) : "…", tone: "home" },
-    { k: "Forecast skill (Brier, lower is better)", v: best && base ? `${best.brier.toFixed(3)} vs ${base.brier.toFixed(3)}` : "…", tone: "river" },
+    { k: "Forecast skill (Brier, lower is better)", v: best && base && best.brier != null && base.brier != null ? `${best.brier.toFixed(3)} vs ${base.brier.toFixed(3)}` : "…", tone: "river" },
     { k: "Early warning before news reports", v: score ? `${score.summary.median_lead_days} days` : "…", tone: "ok" },
     { k: "NISAR passes processed", v: manifest ? String(manifest.passes.length) : "…", tone: "watch" },
   ];
@@ -413,20 +413,20 @@ export default function Docs() {
               <div className="docs-grid2">
                 <div className="docs-card">
                   <h3>Erosion-hazard model <LiveTag /></h3>
-                  <p className="dim">Probability that a stretch moves ≥ 30 m inland by the next pass. {hazard ? <>Trained on {hazard.n_rows} stretch-pass rows, base rate {(hazard.base_rate * 100).toFixed(0)}%, rolling back-test on passes {hazard.backtest.tested_passes.join(", ")}. Status: {hazard.status}.</> : "…"}</p>
+                  <p className="dim">Probability that a 500 m stretch loses at least 30 m of new land in the coming weeks, for every segment of both banks. {hazard ? <>Trained on {hazard.n_rows} segment-warning rows, base rate {(hazard.base_rate * 100).toFixed(1)}%, scored with spatial cross-validation (5 km blocks never seen in training), warnings issued at passes {hazard.backtest.tested_passes.join(", ")}. Status: {hazard.status}.</> : "…"} AUC ↑ ranks the bank; Brier ↓ checks the chances; precision and recall are for flagging the top 20% of the bank.</p>
                   {hazard && (
                     <div className="table-wrap">
                       <table className="data docs-table">
                         <thead><tr><th>Model</th><th>Brier ↓</th><th>AUC ↑</th><th>Precision</th><th>Recall</th></tr></thead>
-                        <tbody>{Object.entries(hazard.backtest.models).sort((a, b) => a[1].brier - b[1].brier).map(([k, m]) => (
-                          <tr key={k} className={k === hazard.backtest.best ? "docs-best" : ""}><td>{k === "gboost" ? "Gradient-boosted trees" : k.replace("_", " ")}{k === hazard.backtest.best && " ★"}</td><td className="num">{m.brier.toFixed(3)}</td><td className="num">{m.auc.toFixed(3)}</td><td className="num">{m.precision.toFixed(2)}</td><td className="num">{m.recall.toFixed(2)}</td></tr>))}</tbody>
+                        <tbody>{Object.entries(hazard.backtest.models).sort((a, b) => b[1].auc - a[1].auc).map(([k, m]) => (
+                          <tr key={k} className={k === hazard.backtest.best ? "docs-best" : ""}><td>{k === "gboost" ? "Gradient-boosted trees" : k.replace("_", " ")}{k === hazard.backtest.best && " ★"}</td><td className="num">{m.brier == null ? "–" : m.brier.toFixed(3)}</td><td className="num">{m.auc.toFixed(3)}</td><td className="num">{m.precision == null ? "–" : m.precision.toFixed(2)}</td><td className="num">{m.recall == null ? "–" : m.recall.toFixed(2)}</td></tr>))}</tbody>
                       </table>
                     </div>
                   )}
                 </div>
                 <div className="docs-card">
                   <h3>Explainability</h3>
-                  <p className="dim">The {hazard ? hazard.features.length : 9} signals the model uses; each stretch page shows which pushed its probability up or down.</p>
+                  <p className="dim">The {hazard ? hazard.features.length : 1} signal(s) the shipped model uses, chosen by the same spatial test from four candidate sets; the challenger uses 10. Each stretch shows which pushed its chance up or down.</p>
                   <ul>{hazard ? hazard.features.map((f) => <li key={f.name}>{f.label}</li>) : <li>…</li>}</ul>
                 </div>
                 <div className="docs-card">

@@ -172,7 +172,7 @@ export function RiverRibbon({ banklines, segs, bbox, prob, people, marks, select
         <div className="ribbon-tip" style={{ left: Math.min(hover.x + 14, (wrap.current?.clientWidth ?? 600) - 200), top: Math.max(0, hover.y - 90) }}>
           <b>{hv.id}</b> <span className={`pill ${hv.level === "red" ? "red" : "amber"}`} style={{ marginLeft: 6 }}>{hv.level === "red" ? "High risk" : "Watch"}</span>
           <div className="muted" style={{ marginTop: 4 }}>{hv.side === "west" ? "West" : "East"} bank · moved {hv.retreat_m} m</div>
-          {prob?.has(hv.id) && <div>Chance of moving next pass: <b style={{ fontSize: 14 }}>{Math.round((prob.get(hv.id) ?? 0) * 100)}%</b></div>}
+          {prob?.has(hv.id) && <div>Chance of new land loss: <b style={{ fontSize: 14 }}>{Math.round((prob.get(hv.id) ?? 0) * 100)}%</b></div>}
           <div>People in the way: <b style={{ fontSize: 14 }}>{nf(people?.get(hv.id) ?? Math.round(hv.homes_near * 3.98))}</b></div>
           {marks?.get(hv.id) && <div style={{ marginTop: 4, fontWeight: 700 }}>{marks.get(hv.id) === "geobags" ? "→ Geobag crew" : "→ Evacuation places"}</div>}
         </div>
@@ -186,7 +186,7 @@ export function RibbonLegend({ mode, dark }: { mode: "level" | "prob" | "plan"; 
   return (
     <div className="ribbon-legend" style={style}>
       {mode === "prob" ? (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>Chance of moving next pass
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>Chance of new land loss
           <span style={{ width: 120, height: 8, borderRadius: 8, background: `linear-gradient(90deg, ${probColor(0)}, ${probColor(0.5)}, ${probColor(1)})` }} /> 0 → 100%</span>
       ) : (
         <><span><i style={{ background: LEVEL_COLOR.red }} />High risk</span><span><i style={{ background: LEVEL_COLOR.amber }} />Watch</span></>

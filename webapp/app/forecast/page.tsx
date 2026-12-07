@@ -13,10 +13,12 @@ import { MODEL_NAMES, pct, type ExposureFile, type HazardFile, type OutlookFile,
 const axis = { stroke: "#7d8b8e", tick: { fill: "#7d8b8e", fontSize: 11.5 }, tickLine: false, axisLine: { stroke: "#ebe4d7" } };
 const tip = { contentStyle: { background: "#fff", border: "1px solid #e7e0d3", borderRadius: 14, color: "#15282e", fontSize: 12.5, boxShadow: "0 12px 32px rgba(21,40,46,.12)" } };
 const SHORT: Record<string, string> = {
+  lost_so_far_m: "Land lost so far", neighbours_lost_m: "Neighbours eroding",
   last_change_m: "Moved last pass", prev_change_m: "Moved before that", position_m: "Total movement", trend_m_per_12d: "Steady trend",
   water_km2: "River size", water_change_km2: "River change", rain_mm: "Recent rain", east_bank: "Bank side", river_rising_next: "River rising",
 };
 type Scen = "river_rising" | "river_not_rising";
+interface Eval { models: Record<string, { auc: number; watch: { share: number; caught: number; losses: number }[] }>; ci: { auc_95: [number, number] } }
 
 function RiverCard({ o }: { o: OutlookFile | null }) {
   if (!o) return (
@@ -66,9 +68,8 @@ export default function Forecast() {
   const ex = useJson<ExposureFile>("exposure.json");
   const pri = useJson<PrioritiesFile>("priorities.json");
   const ol = useJson<OutlookFile>("outlook.json");
-  const [scen, setScen] = useState<"auto" | Scen>("auto");
   const [showAll, setShowAll] = useState(false);
-  const active: Scen = scen === "auto" ? ((pri?.scenario as Scen | undefined) ?? "river_not_rising") : scen;
+  const active: Scen = "river_not_rising"; // v2 does not take the river outlook as an input; the outlook escalates alert levels
 
   const rows = useMemo(() => {
     if (!hz) return [];
@@ -85,40 +86,36 @@ export default function Forecast() {
   if (error) return <ErrorBox error={error} />;
   if (!data || !hz) return <Loading what="the forecast" />;
   const segs = data.segments.features.map((f) => f.properties);
-  const bt = hz.backtest;
-  const best = bt.models[hz.model];
-  const likely = rows.filter((r) => r.p >= 0.5).length;
+  const ev = (hz as unknown as { evaluation?: Eval }).evaluation;
+  const best = ev?.models[hz.model];
+  const w20 = best?.watch.find((w) => w.share === 0.2);
+  const watchAll = (hz.segments ?? []).filter((x) => x.watch);
+  const watchIds = new Set(watchAll.map((x) => x.id));
+  const likely = rows.filter((r) => watchIds.has(r.id)).length;
   const shown = showAll ? rows : rows.slice(0, 12);
-  const models = Object.entries(bt.models).sort((a, b) => a[1].brier - b[1].brier);
-  const maxBrier = Math.max(...models.map(([, m]) => m.brier));
+  const models = ev ? Object.entries(ev.models).sort((a, b) => b[1].auc - a[1].auc) : [];
+  const pMax = Math.max(0.5, ...rows.map((r) => r.p));
 
   return (
     <>
       <main className="page">
         <div className="page-head">
           <div>
-            <div className="eyebrow">AI forecast · next radar pass</div>
-            <h2>Which stretches move next</h2>
-            <p>A machine-learning model reads each stretch&apos;s recent movement, the river and the rain, and gives the chance it moves 30 m or more inland by the next pass.</p>
+            <div className="eyebrow">AI forecast · new land loss</div>
+            <h2>Which stretches lose land next</h2>
+            <p>A statistical model, tested on stretches of bank it never saw, gives each 500 m of bank the chance of losing at least 30 m of new land in the coming weeks. It ranks the bank; the top of the list is the watch list.</p>
           </div>
-          <div className="seg" role="group" aria-label="River scenario">
-            {(["auto", "river_rising", "river_not_rising"] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={scen === s} onClick={() => setScen(s)}>
-                {s === "auto" ? `Today (${pri?.scenario === "river_rising" ? "rising" : "falling"})` : s === "river_rising" ? "If the river rises" : "If it doesn't"}
-                {hz && <span className="seg-count"> · {hz.stretches.filter((x) => x.scenarios && x.scenarios[s === "auto" ? ((pri?.scenario as Scen | undefined) ?? "river_not_rising") : s].p >= 0.5).length} likely</span>}
-              </button>
-            ))}
-          </div>
+          <Link className="pill blue" href="/validation/">How it was tested →</Link>
         </div>
 
         <section className="grid g-3">
           <div className="card lift ring-card">
             <Ring value={likely} total={rows.length} color="#cf4a2f" label={<><b>{likely}</b><span>of {rows.length}</span></>} />
-            <div><h3>Likely to move</h3><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Stretches with a 50% or higher chance of moving 30 m+ by the next pass.</p></div>
+            <div><h3>On the watch list</h3><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Map stretches in the top 20% of all {hz.n_segments ?? ""} bank segments ({watchAll.length} segments in total).</p></div>
           </div>
           <div className="card lift ring-card">
-            <Ring value={(best.auc ?? 0.5) - 0.5} total={0.5} color="#7356d0" label={<><b>{best.auc ?? "–"}</b><span>AUC</span></>} />
-            <div><h3>Tested, not guessed</h3><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>On {best.n} checks it never saw, it ranked moving banks above stable ones {Math.round((best.auc ?? 0) * 100)}% of the time.</p></div>
+            <Ring value={(best?.auc ?? 0.5) - 0.5} total={0.5} color="#7356d0" label={<><b>{best ? best.auc.toFixed(2) : "–"}</b><span>AUC</span></>} />
+            <div><h3>Tested on unseen bank</h3><p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{w20 ? <>Watching the top 20% would have caught {w20.caught} of {w20.losses} later losses. 95% CI of AUC {ev!.ci.auc_95[0].toFixed(2)}–{ev!.ci.auc_95[1].toFixed(2)}.</> : "…"}</p></div>
           </div>
           <div className="card lift ring-card">
             <Ring value={ex?.totals.people_in_high_zone_est ?? 0} total={ex?.totals.people_est ?? 1} color="#7356d0"
@@ -129,7 +126,7 @@ export default function Forecast() {
 
         <section className="card" style={{ marginTop: 18 }}>
           <div className="card-head">
-            <div><h3>Risk along the river</h3><p className="sub">Each dot is a 500 m stretch. Colour is the chance of moving; size is people in the way. Hover or tap a dot.</p></div>
+            <div><h3>Risk along the river</h3><p className="sub">Each dot is a 500 m stretch. Colour is the chance of new land loss; size is people in the way. Hover or tap a dot.</p></div>
             <Link className="btn sm" href="/plan/">Turn this into a plan →</Link>
           </div>
           <div className="ribbon-wrap light">
@@ -143,13 +140,13 @@ export default function Forecast() {
         <section className="grid g-3" style={{ marginTop: 18 }}>
           <div className="card span-2">
             <div className="card-head">
-              <div><h3>Ranked by chance of moving</h3><p className="sub">From the last radar pass ({fmtDate(hz.from_pass, true)}). The chip shows what pushed the forecast most.</p></div>
+              <div><h3>Ranked by chance of new land loss</h3><p className="sub">From the last radar pass ({fmtDate(hz.from_pass, true)}). The chip shows what pushed the forecast most.</p></div>
             </div>
             <div className="prob-list">
               {shown.map((r) => (
                 <Link key={r.id} href={`/map/?seg=${r.id}`} className="prob-row">
-                  <span className="prob-id"><span className={`lvl-dot ${r.level}`} />{r.id}</span>
-                  <Bar value={r.p} color={probColor(r.p)} mark={0.5} />
+                  <span className="prob-id"><span className={`lvl-dot ${r.level}`} />{r.id}{watchIds.has(r.id) && <span className="dim" title="watch list"> ●</span>}</span>
+                  <Bar value={r.p} max={pMax} color={probColor(r.p / pMax)} />
                   <span className="prob-pct">{pct(r.p)}</span>
                   <span className="prob-driver"><span className="chip-s" title={r.driver?.label}>{r.driver ? `${r.driver.effect >= 0 ? "▲" : "▼"} ${SHORT[r.driver.feature] ?? r.driver.label}` : "–"}</span></span>
                   <span className="prob-people people-chip"><PersonGlyph /> {r.exp ? nf(r.exp.people_in_high_zone_est) : "–"}</span>
@@ -160,20 +157,20 @@ export default function Forecast() {
           </div>
           <div className="card">
             <h3>How good is it?</h3>
-            <p className="sub">Error on passes the model never saw. Shorter bar = better.</p>
+            <p className="sub">AUC on 5 km blocks of bank each model never saw. Longer bar = better; 0.5 is a coin toss.</p>
             <div className="skill">
               {models.map(([k, mm]) => (
                 <div key={k} className={`skill-row${k === hz.model ? " best" : ""}`}>
-                  <span>{MODEL_NAMES[k] ?? k}{k === hz.model && " ★"}</span>
-                  <Bar value={mm.brier} max={maxBrier} color={k === hz.model ? "#7356d0" : k === "logistic" ? "#a99be0" : "#cfc6b4"} />
-                  <span className="num" style={{ textAlign: "right" }}>{mm.brier.toFixed(2)}</span>
+                  <span>{MODEL_NAMES[k] ?? k.replace(/_/g, " ")}{k === hz.model && " ★"}</span>
+                  <Bar value={Math.max(mm.auc - 0.5, 0)} max={0.5} color={k === hz.model ? "#7356d0" : "#cfc6b4"} />
+                  <span className="num" style={{ textAlign: "right" }}>{mm.auc.toFixed(2)}</span>
                 </div>
               ))}
             </div>
-            <p className="note">★ is the model in use. It beats &ldquo;guess the average&rdquo; and our old trend line. Adding the river forecast improves it slightly ({hz.backtest_without_outlook.models[hz.model].brier.toFixed(3)} → {best.brier.toFixed(3)}).</p>
+            <p className="note">★ is the model in use. The 10-signal boosted model is kept as a challenger and promoted only if it wins on unseen bank. Full test: <Link href="/validation/">Evidence</Link>.</p>
             <details className="more-info">
               <summary>Limits</summary>
-              <p className="muted" style={{ fontSize: 13 }}>One monsoon, {hz.n_rows} labelled examples, stretches chosen because they moved. Part of the measured movement follows the waterline. Use it to rank, not as an exact probability. Full model card: docs/MODEL_CARD.md.</p>
+              <ul className="muted" style={{ fontSize: 13, paddingLeft: 18 }}>{(hz.limits ?? []).map((l) => <li key={l}>{l}</li>)}</ul>
             </details>
           </div>
         </section>
