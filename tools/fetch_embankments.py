@@ -31,7 +31,7 @@ OVERPASS = [
 BOX = (24.00, 89.60, 24.72, 89.92)  # south, west, north, east
 FILTERS = [
     'way["man_made"="dyke"]', 'way["man_made"="embankment"]', 'way["embankment"="yes"]', 'way["dike"="yes"]',
-    'way["flood_protection"]', 'way["name"~"[Ee]mbankment|[Bb]andh|[Bb]adh|বাঁধ"]',
+    'way["flood_protection"]', 'way["name"~"(^|[^A-Za-z])([Ee]mbankment|[Bb]andh|[Bb]adh)([^A-Za-z]|$)|বাঁধ"]',
 ]
 
 
@@ -88,6 +88,8 @@ def main() -> None:
         if len(g) < 2:
             continue
         t = el.get("tags", {})
+        if any(k in t for k in ("building", "amenity", "police", "landuse", "leisure")):
+            continue  # a place whose name contains "bandh" (e.g. Bangabandhu), not an embankment
         feats.append({"type": "Feature",
                       "properties": {"name": t.get("name:en") or t.get("name") or "", "osm": f"way/{el['id']}",
                                      "tags": {k: v for k, v in t.items() if k in ("man_made", "embankment", "dike",

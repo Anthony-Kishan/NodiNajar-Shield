@@ -93,11 +93,11 @@ export default function Embankments() {
                     <span className={`pill ${cur.status === "unknown" ? "grey" : cur.status}`}>{cur.status}</span></div>
                   <SetbackChart s={cur} dates={e.dates} />
                   <div className="grid g-3" style={{ marginTop: 10 }}>
-                    <div><div className="ctrl-title">River now</div><b className="num" style={{ fontSize: 22 }}>{cur.setback_now_m == null ? "–" : `${nf(cur.setback_now_m)} m`}</b></div>
+                    <div><div className="ctrl-title">River now (2 passes)</div><b className="num" style={{ fontSize: 22 }}>{cur.setback_now_m == null ? "–" : `${nf(cur.setback_now_m)} m`}</b></div>
                     <div><div className="ctrl-title">Closing speed</div><b className="num" style={{ fontSize: 22 }}>{cur.closing_m_per_12d == null ? "–" : `${cur.closing_m_per_12d} m / 12 d`}</b></div>
                     <div><div className="ctrl-title">Contact in</div><b className="num" style={{ fontSize: 22 }}>{cur.days_to_contact == null ? "not closing" : `${nf(cur.days_to_contact)} days`}</b></div>
                   </div>
-                  <p className="note">Bank in front: {cur.bank_segment ?? "none within 600 m"}{cur.bank_p != null && ` (chance of new land loss ${Math.round(cur.bank_p * 100)}%)`} · {nf(cur.homes_within_500m)} mapped homes within 500 m{cur.settlement_mm_yr != null && ` · settlement ${cur.settlement_mm_yr} mm/yr (${cur.settlement_status})`}.</p>
+                  <p className="note">Bank in front: {cur.bank_segment ?? "none within 600 m"}{cur.bank_p != null && ` (chance of new land loss ${Math.round(cur.bank_p * 100)}%)`} · {nf(cur.homes_within_500m)} mapped homes within 500 m (homes are mapped near at-risk bank only){cur.settlement_mm_yr != null && ` · settlement ${cur.settlement_mm_yr} mm/yr (${cur.settlement_status})`}.</p>
                 </>}
               </div>
             </section>

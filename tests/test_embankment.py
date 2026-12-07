@@ -105,7 +105,8 @@ def test_guard_sees_river_closing_in():
     g = em.guard([{"type": "Feature", "properties": {"name": "Test"},
                    "geometry": {"type": "LineString", "coordinates": emb_ll}}], banks, DATES, [], 14.0, epsg)
     s = g["sections"][0]
-    assert s["setback_now_m"] == pytest.approx(180.0, abs=1)
+    assert s["setback_now_m"] == pytest.approx(240.0, abs=1)  # confirmed: larger of the last two passes
+    assert s["setback_latest_pass_m"] == pytest.approx(180.0, abs=1)
     assert s["closing_m_per_12d"] < -30 and s["days_to_contact"] is not None and s["days_to_contact"] < 90
     assert s["status"] in ("red", "amber") and len(g["geojson"]["features"]) == 4
 

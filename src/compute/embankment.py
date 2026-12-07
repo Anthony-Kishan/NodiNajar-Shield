@@ -6,8 +6,8 @@ migrates toward it, the toe is undercut, a section slides. The erosion engine
 already measures the outer bank on every NISAR pass, so for every 250 m section of
 an embankment we measure:
 
-  setback_m       distance from the section to the nearest outer bank line on its
-                  river side, on every pass
+  setback_m       distance from the section to the nearest outer bank line, on every
+                  pass; "now" is the larger of the last two passes (confirmed)
   closing_m_per_12d   Theil-Sen trend of the setback (negative = river approaching)
   days_to_contact setback / closing speed, when the river is approaching
   bank_p          hazard of the bank segment in front (hazard v2, new land lost)
@@ -131,7 +131,11 @@ def guard(embankments: list[dict], bank_features: list[dict], dates: list[str], 
                     series.append(round(d, 1) if ok else None)
                     near_pts.append(near if ok else None)
                 pts = [(t_days[k], v) for k, v in enumerate(series) if v is not None]
-                setback = next((v for v in reversed(series) if v is not None), None)
+                # confirmed setback: the larger of the last two measured passes (the river must hold
+                # its position on two passes, the same "land that stays lost" rule as the season map)
+                last_two = [v for v in series if v is not None][-2:]
+                setback = max(last_two) if last_two else None
+                latest = last_two[-1] if last_two else None
                 closing = days = None
                 if len(pts) >= 3:
                     slope = theil_sen([p[0] for p in pts], [p[1] for p in pts])["slope"]
@@ -152,7 +156,7 @@ def guard(embankments: list[dict], bank_features: list[dict], dates: list[str], 
                 lon, lat = to_ll.transform(*sc["xy"])
                 row = {"id": f"E{e_idx + 1:02d}-{sc['i'] + 1:03d}", "embankment": name, "from_m": sc["from_m"],
                        "to_m": sc["to_m"], "centre": [round(lon, 5), round(lat, 5)], "setback_m": series,
-                       "setback_now_m": setback, "closing_m_per_12d": closing, "days_to_contact": days,
+                       "setback_now_m": setback, "setback_latest_pass_m": latest, "closing_m_per_12d": closing, "days_to_contact": days,
                        "bank_segment": bank_id, "bank_p": bank_p, "homes_within_500m": behind, "status": st}
                 out_sections.append(row)
                 a = sc["xy"] - sc["dir"] * section_m / 2

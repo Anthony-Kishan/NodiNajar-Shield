@@ -162,7 +162,7 @@ export interface ValidationFile {
   planner: { comparison: PrioritiesFile["comparison"]; assumptions: PrioritiesFile["assumptions"]; optimality_sweep: { crews: number; shelter: number; greedy: number; optimal: number }[]; worst_greedy_share_of_optimal: number | null };
 }
 export interface EmbankmentSection {
-  id: string; embankment: string; from_m: number; to_m: number; centre: [number, number]; setback_m: (number | null)[]; setback_now_m: number | null;
+  id: string; embankment: string; from_m: number; to_m: number; centre: [number, number]; setback_m: (number | null)[]; setback_now_m: number | null; setback_latest_pass_m?: number | null;
   closing_m_per_12d: number | null; days_to_contact: number | null; bank_segment: string | null; bank_p: number | null; homes_within_500m: number;
   status: "red" | "amber" | "green" | "unknown"; settlement_mm_yr?: number | null; settlement_status?: string;
 }
