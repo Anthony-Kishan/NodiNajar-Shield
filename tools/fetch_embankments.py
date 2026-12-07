@@ -53,9 +53,12 @@ def _post(url: str, query: str) -> dict:
         raise RuntimeError(f"HTTP {status}, not JSON ({len(body)} bytes): {body[:200]!r}") from None
 
 
-def fetch(query: str) -> list[dict]:
-    errors = []
-    for attempt in range(2):
+def fetch(query: str) -> list[dict] | None:
+    """Try every mirror, backing off 20 s, 60 s, 120 s when all are busy. None if all attempts fail."""
+    for wait in (0, 20, 60, 120):
+        if wait:
+            print(f"  all servers busy; waiting {wait} s")
+            time.sleep(wait)
         for url in OVERPASS:
             try:
                 j = _post(url, query)
@@ -64,25 +67,42 @@ def fetch(query: str) -> list[dict]:
                 print(f"  {url}: {len(j.get('elements', []))} ways")
                 return j.get("elements", [])
             except Exception as ex:  # report and try the next mirror
-                errors.append(f"{url}: {ex}")
-                print(f"  {url}: {ex}")
-        time.sleep(15)
-    sys.exit("Overpass not reachable from here. Errors:\n  " + "\n  ".join(errors) +
-             "\nFallback: open https://overpass-turbo.eu, paste the query printed above, Run, Export > GeoJSON, "
-             "save as data/embankments.geojson.")
+                print(f"  {url}: {str(ex)[:120]}")
+    return None
+
+
+def tiles(box, n=3):
+    """Split the box along latitude so heavy name searches stay small."""
+    s, w, nn, e = box
+    step = (nn - s) / n
+    return [(round(s + i * step, 4), w, round(s + (i + 1) * step, 4), e) for i in range(n)]
 
 
 def main() -> None:
-    s, w, n, e = BOX
-    elements, seen = [], set()
-    # one light query per filter, so no single request times out
+    out_path = ROOT / "data" / "embankments.geojson"
+    elements, seen, failed = [], set(), []
     for f in FILTERS:
-        q = f"[out:json][timeout:90];{f}({s},{w},{n},{e});out geom tags;"
-        print(f"query: {q}")
-        for el in fetch(q):
-            if el["id"] not in seen:
-                seen.add(el["id"])
-                elements.append(el)
+        heavy = "name" in f
+        # name searches are heavy: only on roads and lines (embankment crests are usually roads), in 3 tiles
+        f2 = f.replace('way[', 'way["highway"][') if heavy else f
+        for (s, w, n, e) in (tiles(BOX) if heavy else [BOX]):
+            q = f"[out:json][timeout:90];{f2}({s},{w},{n},{e});out geom tags;"
+            print(f"query: {q}")
+            got = fetch(q)
+            if got is None:
+                failed.append(q)
+                continue
+            for el in got:
+                if el["id"] not in seen:
+                    seen.add(el["id"])
+                    elements.append(el)
+    # keep lines from earlier runs and hand-traced lines (they are not lost when a query fails)
+    keep = []
+    if out_path.exists():
+        for f in json.loads(out_path.read_text()).get("features", []):
+            osm = (f.get("properties") or {}).get("osm", "")
+            if not osm.startswith("way/") or int(osm[4:]) not in seen:
+                keep.append(f)
     j = {"elements": elements}
     feats = []
     for el in j["elements"]:
@@ -98,20 +118,26 @@ def main() -> None:
                                                                                    "highway", "name:en", "alt_name")},
                                      "source": "OpenStreetMap contributors (ODbL)"},
                       "geometry": {"type": "LineString", "coordinates": [[p["lon"], p["lat"]] for p in g]}})
-    out = ROOT / "data" / "embankments.geojson"
+    feats += keep
+    out = out_path
     out.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
     km = 0.0
     for f in feats:
         c = f["geometry"]["coordinates"]
         for (x1, y1), (x2, y2) in zip(c[:-1], c[1:]):
             km += (((x2 - x1) * 101.3) ** 2 + ((y2 - y1) * 110.9) ** 2) ** 0.5  # km per degree at 24 N
-    print(f"{len(feats)} embankment ways, about {km:.0f} km -> {out}")
+    print(f"{len(feats)} embankment ways ({len(keep)} kept from before), about {km:.0f} km -> {out}")
+    if failed:
+        print(f"\n{len(failed)} queries failed (servers busy). Run again later; nothing found so far is lost. "
+              "Or paste a failed query into https://overpass-turbo.eu and export GeoJSON:")
+        for q in failed:
+            print("  " + q)
     print("\nFor review (Akib): name | OSM id | tags | km")
     for f in sorted(feats, key=lambda f: -len(f["geometry"]["coordinates"])):
         c = f["geometry"]["coordinates"]
         k = sum((((x2 - x1) * 101.3) ** 2 + ((y2 - y1) * 110.9) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(c[:-1], c[1:]))
         p = f["properties"]
-        print(f"  {p['name'] or '(no name)'} | {p['osm']} | {p['tags']} | {k:.1f}")
+        print(f"  {p.get('name') or '(no name)'} | {p.get('osm', 'drawn')} | {p.get('tags', {})} | {k:.1f}")
 
 
 if __name__ == "__main__":
