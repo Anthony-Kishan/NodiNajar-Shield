@@ -29,9 +29,11 @@ OVERPASS = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 BOX = (24.00, 89.60, 24.72, 89.92)  # south, west, north, east
+NAME_RE = ("(^|[^A-Za-z])([Ee]mbankment|[Bb]andh|[Bb]adh|[Bb]eri ?[Bb]a(n)?dh|WAPDA|[Ww]apda|BRE|[Dd]am|[Dd]yke)([^A-Za-z]|$)"
+           "|ওয়াপদা|বেড়ি|বাঁধ|ড্যাম")
 FILTERS = [
-    'way["man_made"="dyke"]', 'way["man_made"="embankment"]', 'way["embankment"="yes"]', 'way["dike"="yes"]',
-    'way["flood_protection"]', 'way["name"~"(^|[^A-Za-z])([Ee]mbankment|[Bb]andh|[Bb]adh)([^A-Za-z]|$)|বাঁধ"]',
+    'way["man_made"="dyke"]', 'way["man_made"="embankment"]', 'way["embankment"]', 'way["dike"]',
+    'way["flood_protection"]', f'way["name"~"{NAME_RE}"]', f'way["name:en"~"{NAME_RE}"]', f'way["alt_name"~"{NAME_RE}"]',
 ]
 
 
@@ -92,8 +94,8 @@ def main() -> None:
             continue  # a place whose name contains "bandh" (e.g. Bangabandhu), not an embankment
         feats.append({"type": "Feature",
                       "properties": {"name": t.get("name:en") or t.get("name") or "", "osm": f"way/{el['id']}",
-                                     "tags": {k: v for k, v in t.items() if k in ("man_made", "embankment", "dike",
-                                                                                   "flood_protection", "highway")},
+                                     "tags": {k: v for k, v in t.items() if k in ("man_made", "embankment", "dike", "flood_protection",
+                                                                                   "highway", "name:en", "alt_name")},
                                      "source": "OpenStreetMap contributors (ODbL)"},
                       "geometry": {"type": "LineString", "coordinates": [[p["lon"], p["lat"]] for p in g]}})
     out = ROOT / "data" / "embankments.geojson"
@@ -104,6 +106,12 @@ def main() -> None:
         for (x1, y1), (x2, y2) in zip(c[:-1], c[1:]):
             km += (((x2 - x1) * 101.3) ** 2 + ((y2 - y1) * 110.9) ** 2) ** 0.5  # km per degree at 24 N
     print(f"{len(feats)} embankment ways, about {km:.0f} km -> {out}")
+    print("\nFor review (Akib): name | OSM id | tags | km")
+    for f in sorted(feats, key=lambda f: -len(f["geometry"]["coordinates"])):
+        c = f["geometry"]["coordinates"]
+        k = sum((((x2 - x1) * 101.3) ** 2 + ((y2 - y1) * 110.9) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(c[:-1], c[1:]))
+        p = f["properties"]
+        print(f"  {p['name'] or '(no name)'} | {p['osm']} | {p['tags']} | {k:.1f}")
 
 
 if __name__ == "__main__":
