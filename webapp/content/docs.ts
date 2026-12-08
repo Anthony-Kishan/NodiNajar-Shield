@@ -86,17 +86,17 @@ export type Status = "live" | "beta" | "next" | "planned";
 export interface Feature { name: string; page?: string; status: Status; data?: string; note: string }
 
 export const FEATURES: Feature[] = [
-  { name: "Radar bank-line measurement", page: "/passes/", status: "live", data: "manifest.json", note: "8 NISAR passes, every 500 m stretch" },
+  { name: "Radar bank-line measurement", page: "/map/", status: "live", data: "manifest.json", note: "8 NISAR passes, every 500 m stretch" },
   { name: "Map: 2D, 3D, before/after", page: "/map/", status: "live", data: "segments.geojson", note: "MapLibre + deck.gl" },
   { name: "ML erosion-hazard forecast", page: "/forecast/", status: "live", data: "hazard.json", note: "Logistic model chosen by spatial cross-validation; boosted trees as challenger" },
   { name: "Daily river outlook", page: "/forecast/", status: "live", data: "outlook.json", note: "Copernicus GloFAS + NOAA GFS" },
   { name: "People and places exposed", page: "/plan/", status: "live", data: "exposure.json", note: "Overture buildings × census household size" },
-  { name: "Response planner", page: "/plan/", status: "live", data: "priorities.json", note: "Crews and shelter places, greedy optimiser" },
+  { name: "Response planner", page: "/plan/", status: "live", data: "priorities.json", note: "Crews, budget, shelter sites; checked against the exact optimum (MILP)" },
   { name: "Ask NodiNajar (AI assistant)", page: "/assistant/", status: "live", note: "Gemini 2.5 Flash / Claude, 9 tools, grounding check" },
   { name: "Bangla/English SMS alerts", page: "/alerts/", status: "beta", note: "Fixed templates; sending not connected yet" },
-  { name: "News back-test", page: "/proof/", status: "live", data: "scorecard.json", note: "Dated newspaper erosion reports" },
+  { name: "Evidence: model test and season replay", page: "/validation/", status: "live", data: "validation.json", note: "Spatial cross-validation, newspaper record, decision replay" },
   { name: "MCP server", status: "live", note: "mcp_server/server.py, 9 read-only tools" },
-  { name: "Embankment sinking (InSAR)", page: "/embankments/", status: "next", note: "NISAR interferometry" },
+  { name: "Embankment Guard", page: "/embankments/", status: "live", data: "embankments.json", note: "River closing in on every 250 m; InSAR settlement engine ready for data" },
   { name: "Live SMS via union parishads", status: "planned", note: "Gateway + opt-in lists" },
   { name: "Teesta and Padma rivers", status: "planned", note: "Same pipeline, new tracks" },
 ];
@@ -128,8 +128,8 @@ export const APIS_EXPOSED = [
 ];
 
 export const ROADMAP = {
-  short: ["Match every number in an AI answer to the stretch it is about (fix found in testing)", "Connect an SMS gateway for opt-in alerts", "Process each new NISAR pass within a day"],
-  mid: ["Pilot with Sirajganj union parishads in the 2027 monsoon", "Embankment sinking from NISAR InSAR", "Teesta and Padma rivers"],
+  short: ["Trace every Jamuna embankment with BWDB and test Embankment Guard on the 2026 Chauhali breaches", "Connect an SMS gateway for opt-in alerts", "Process each new NISAR pass within a day"],
+  mid: ["Pilot with Sirajganj union parishads in the 2027 monsoon", "Embankment settlement from NISAR InSAR (engine built)", "Teesta and Padma rivers"],
   long: ["District dashboards for BWDB and DDM", "Funding triggers for anticipatory action", "Other NISAR-covered braided rivers in South Asia"],
 };
 

@@ -5,23 +5,19 @@ import type { ReactNode } from "react";
 import { useNow, useRiver } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
 import { nextPass } from "@/lib/schedule";
-import { IconBell, IconCheck, IconLayers, IconBook, IconChat, IconGrid, IconMap, IconSat, IconShield, IconTrend, IconUsers, IconWaves, Mark } from "./Icons";
+import { IconBell, IconCheck, IconBook, IconChat, IconGrid, IconMap, IconShield, IconTrend, IconUsers, Mark } from "./Icons";
 
 const MAIN = [
   { href: "/", label: "Overview", icon: IconGrid },
   { href: "/map/", label: "Map", icon: IconMap },
   { href: "/forecast/", label: "Forecast", icon: IconTrend, ai: true },
   { href: "/plan/", label: "Plan", icon: IconUsers },
+  { href: "/embankments/", label: "Embankments", icon: IconShield },
   { href: "/validation/", label: "Evidence", icon: IconCheck },
   { href: "/assistant/", label: "Ask", icon: IconChat, ai: true },
 ];
 const MORE = [
-  { href: "/banks/", label: "Bank stretches", sub: "Every 500 m stretch, ranked", icon: IconWaves },
-  { href: "/passes/", label: "Radar passes", sub: "The 8 NISAR images, side by side", icon: IconSat },
-  { href: "/why/", label: "Why it moves", sub: "Rain, river level and the bank", icon: IconLayers },
-  { href: "/proof/", label: "Track record", sub: "Back-test against news reports", icon: IconCheck },
   { href: "/alerts/", label: "Alerts", sub: "Bangla and English SMS", icon: IconBell },
-  { href: "/embankments/", label: "Embankments", sub: "River closing in · InSAR settlement", icon: IconShield },
   { href: "/methods/", label: "Methods & data", sub: "How every number is made", icon: IconBook },
   { href: "/docs/", label: "Docs & pitch", sub: "Pitch deck, architecture, live KPIs", icon: IconGrid },
 ];

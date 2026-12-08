@@ -211,14 +211,13 @@ export default function MapPage() {
             const t = f.targets[Math.min(1, f.targets.length - 1)];
             const base = f.last_measured.position_m;
             return (
-              <p className="note"><b>Forecast (PROVISIONAL):</b> {f.advancing
-                ? <>about <b>{t.advance_m} m</b> further into the land by {fmtDate(t.date, true)} (range {Math.max(0, Math.round(t.low_m - base))}–{Math.round(t.high_m - base)} m), at {f.rate_m_per_12d} m per 12 days. <Link href="/proof/">How well has this worked?</Link></>
+              <p className="note"><b>Trend projection (PROVISIONAL):</b> {f.advancing
+                ? <>about <b>{t.advance_m} m</b> further into the land by {fmtDate(t.date, true)} (range {Math.max(0, Math.round(t.low_m - base))}–{Math.round(t.high_m - base)} m), at {f.rate_m_per_12d} m per 12 days. <Link href="/validation/">How the forecast was tested</Link></>
                 : <>the trend is not advancing on this stretch.</>}</p>
             );
           })()}
           <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
             <Link className="btn sm primary" href={`/alerts/?seg=${s.id}`}>Alert for this stretch</Link>
-            <Link className="btn sm" href={`/banks/?seg=${s.id}`}>In the table</Link>
           </div>
         </aside>
       ) : (
