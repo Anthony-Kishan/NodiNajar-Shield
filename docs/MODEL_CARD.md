@@ -1,55 +1,84 @@
-# Model card: erosion-hazard model
+# Model card: erosion-hazard model (v2)
+
+All numbers below are written by the pipeline (`src/pipeline/export_shield.py`, `src/pipeline/export_evidence.py`) into `webapp/public/data/hazard.json` and `validation.json`; the web app's **Evidence** page shows the same numbers live.
 
 ## What it predicts
 
-For each 500 m bank stretch, the probability that the measured outer bank moves at least 30 m further inland by the next NISAR pass (about 12 days). Code: `src/compute/hazard.py`. Outputs: `webapp/public/data/hazard.json`.
+For every 500 m segment of both outer banks of the Jamuna at Sirajganj (264 segments), the probability of losing **at least 30 m of new land** (further inland than the bank had ever reached this season) before the end of the monsoon. Code: `src/compute/hazard_v2.py`. It is a ranking tool: the top 20% of segments is the watch list.
 
-## Training data
+## Why v2 replaced v1
 
-The stretch-by-pass panel from our NISAR engine (`src/compute/bankline.py`), Jamuna at Sirajganj, 8 passes from 18 June to 22 September 2026, 38 stretches the engine flagged red or amber. A row is a stretch at pass k with two earlier measured passes; the label is the bank change from pass k to pass k+1. 82 labelled rows; 40.2% of them are moves of 30 m or more.
+v1 (`src/compute/hazard.py`, still run and saved as `hazard_v1.json`) reported AUC 0.682 and Brier 0.1901 (base 0.2632) on 82 rows from 38 stretches. Testing it on the whole bank showed two problems:
 
-Features (all known at pass k, except the last, which comes from the river outlook in operation):
+1. **Selection.** The 38 stretches were picked because they moved.
+2. **Bounce-back labels.** On 17 Aug 2026 the whole west bank line shifted 75.1 m toward the river and came back 95.4 m on the next pass (a water-level or threshold effect, not land). Most late-season "moves of 30 m" in v1's test were that return. A model can predict a return very well; it is not erosion.
 
-| Feature | Meaning |
-| --- | --- |
-| last_change_m | bank movement in the last interval |
-| prev_change_m | bank movement in the interval before |
-| position_m | bank position since the first pass |
-| trend_m_per_12d | Theil-Sen trend of the stretch so far |
-| water_km2 | river water extent in the box at pass k |
-| water_change_km2 | change in water extent since the last pass |
-| rain_mm | NASA POWER rain in the 12 days before pass k |
-| east_bank | east (1) or west (0) bank |
-| river_rising_next | river rises before the next pass (in the back-test: measured water extent; in operation: GloFAS 7-day trend) |
+## Data and measurement noise
 
-## Models compared
+* Full-bank panel (`src/compute/bankpanel.py`): bank position for every 500 m of both banks on all 8 NISAR passes, rebuilt from the saved bank lines; matches the radar engine's own stretch histories within about 15 m.
+* Bank-wide shift removed per pass and bank (median change of all segments).
+* Noise of one 12-day interval after that: **14.2 m** (robust, 1.4826 × MAD; 15.1 m before). The smallest change we call real at 95% is **27.9 m**, just below the 30 m threshold.
 
-Two learned models (scikit-learn, fixed seed 7): logistic regression with scaling, and gradient-boosted trees (depth 3, 150 iterations). Three baselines with no learning: the share of moves seen so far (base rate), "the last interval repeats" (persistence) and our earlier Theil-Sen trend.
+## Test
 
-## Back-test
+Spatial cross-validation, 5 folds of 5 km bank blocks; warnings issued at passes [2, 3], outcome = new land lost >= 30 m before the end of the monsoon season (about 60 to 85 days ahead in the test). 392 segment-warning rows, 13 of which lost new land.
 
-Rolling origin: to score pass k+1 a model is trained only on labels known by pass k. Scored passes: 29 August, 10 September and 22 September (49 rows, 18 moves).
+| Model | AUC | Avg precision | Brier | Top 10% caught | Top 20% caught | Top 30% caught |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Shipped: logistic regression** | 0.856 | 0.112 | 0.0317 | 3/13 | 9/13 | 13/13 |
+| Challenger: boosted trees, 10 signals | 0.667 | 0.074 | 0.0349 | 2/13 | 7/13 | 10/13 |
+| Base rate | 0.500 | 0.025 | 0.0327 | 0/13 | 0/13 | 0/13 |
+| Rule: land lost so far | 0.892 | 0.143 | – | 7/13 | 11/13 | 13/13 |
+| Rule: trend so far | 0.813 | 0.149 | – | 7/13 | 9/13 | 10/13 |
 
-| Model | Brier (lower is better) | AUC | Precision at 0.5 | Recall at 0.5 |
+Shipped model: AUC 95% CI 0.801–0.904 (1000 bootstrap resamples); top-20% recall 95% CI 0.385–1.0; label-permutation test p = 0.005 (refit on every shuffle, same spatial folds).
+
+### Signal selection (same spatial test, ties go to the simpler set)
+
+| Signals | AUC | Brier | Chosen |
+| --- | --- | --- | --- |
+| lost_so_far_m | 0.856 | 0.0317 | yes |
+| lost_so_far_m + neighbours_lost_m | 0.849 | 0.0322 |  |
+| lost_so_far_m + trend_m_per_12d | 0.845 | 0.0323 |  |
+| lost_so_far_m + trend_m_per_12d + neighbours_lost_m | 0.845 | 0.0327 |  |
+
+Tested and not used: width of open water against the bank (AUC 0.422); the boosted challenger (AUC 0.667) is re-scored on every new pass and promoted only if it wins on held-out blocks.
+
+## Season replay (only what was known on each date)
+
+| Watch list issued | Size | Losses caught | Missed |
+| --- | --- | --- | --- |
+| 2026-07-12 | 35 of 173 | 7 of 8 | C037 |
+| 2026-07-24 | 44 of 219 | 4 of 5 | C037 |
+
+The miss is the Chauhali stretch with both newspaper reports: it lost land suddenly, with little loss before. Radar **detection** (the measured, confirmed retreat on the map) still saw it 23 days before one of the two reports.
+
+## Decision replay
+
+Crews placed on 2026-07-12; score = people living on stretches that then lost ≥ 30 m of new land (968 people in total).
+
+| Crews | NodiNajar | Most people | Latest visible loss | Even spread |
 | --- | --- | --- | --- | --- |
-| **Gradient-boosted trees** | **0.190** | **0.682** | 0.833 | 0.556 |
-| Logistic regression | 0.207 | 0.634 | 0.714 | 0.556 |
-| Base rate | 0.263 | n/a | n/a | n/a |
-| Trend (Theil-Sen) | 0.367 | 0.512 | 0.500 | 0.056 |
-| Persistence | 0.653 | 0.332 | 0.208 | 0.278 |
+| 3 | 0 | 0 | 307 | 0 |
+| 5 | 398 | 542 | 494 | 12 |
+| 8 | 860 | 729 | 769 | 80 |
 
-Without the river-outlook feature, the gradient-boosted model scores Brier 0.196 and AUC 0.677: the outlook helps a little. The shipped model is the gradient-boosted one, retrained on all 82 rows.
+No strategy wins every row on one season; NodiNajar wins with more crews.
 
-Per-stretch explanations: for each prediction, the change in probability when one feature is replaced by its training median (occlusion). The three largest effects are shown as the stretch's drivers.
+## Radar water masks (input quality)
+
+| Date | Agreement | "All land" baseline | Water IoU | Water F1 | Kappa |
+| --- | --- | --- | --- | --- | --- |
+| 2026-08-29 | 94.1% | 67.4% | 83.4% | 0.909 | 0.866 |
+| 2026-09-10 | 96.0% | 84.7% | 77.6% | 0.876 | 0.852 |
 
 ## Limits (read before using)
 
-- **Small sample.** 49 scored rows from one monsoon. The AUC of 0.68 has a wide uncertainty; treat the ranking as a triage aid, not a calibrated probability.
-- **Selection.** The 38 stretches were chosen because they moved, so the base rate is far higher than for the whole river.
-- **Waterline effect.** The measured bank partly follows the water: rising water moves it inland, falling water moves it back (see "Why it moves"). The label is "the measured bank moved inland", not "land was permanently lost".
-- **Provisional radar.** NISAR products are provisional.
-- **Next step.** Train on multi-year Sentinel-1 bank lines (2016 onward) run through the same engine, then test on NISAR 2026 as an independent year.
+- One monsoon (2026), eight NISAR passes; few segments lost new land after mid-July, so the 95% intervals are wide.
+- Probabilities rank the bank; read them as relative risk, not exact chances.
+- The bank line follows the waterline; bank-wide shifts are removed, local water-level effects are not.
+- More seasons (NISAR 2027, Sentinel-1 since 2016) are the way to a stronger learned model; the challenger is re-scored on every new pass.
 
 ## Rules
 
-The model is deterministic, tested (`tests/test_shield.py`) and versioned with the code. Language models never compute or change these numbers. Alerts stay fixed templates.
+Deterministic (fixed seeds), tested (`tests/test_embankment.py`, `tests/test_shield.py`), versioned with the code. Language models never compute or change these numbers. Alerts stay fixed templates.

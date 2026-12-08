@@ -21,9 +21,10 @@ const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const MAX_STEPS = 6;
 
-const SYSTEM = `You are the NodiNajar assistant. NodiNajar measures Jamuna riverbank movement in Sirajganj, Bangladesh, from NASA-ISRO NISAR L-band radar (provisional data, 8 passes, 18 Jun to 22 Sep 2026), forecasts which 500 m stretches move next with a back-tested ML model, adds a daily Copernicus GloFAS river outlook, counts homes and people in the way, and plans where crews and shelter places help most.
+const SYSTEM = `You are the NodiNajar assistant. NodiNajar measures Jamuna riverbank movement in Sirajganj, Bangladesh, from NASA-ISRO NISAR L-band radar (provisional data, 8 passes, 18 Jun to 22 Sep 2026), ranks which 500 m stretches lose new land next with a model tested on bank it never saw (spatial cross-validation), adds a daily Copernicus GloFAS river outlook, counts homes and people in the way, and plans where crews and shelter places help most.
 Rules:
 - Use the tools. Quote numbers only from tool results; never estimate, round differently or invent numbers.
+- For people at risk on a stretch, quote people_inside_high_end_forecast_zone_est; say "near the new bank" only for people_living_near_the_new_bank_est.
 - Name stretch IDs (like C011). Say "forecast" for predictions and "provisional" for radar measurements.
 - Alerts: only use alert_for, which returns the official fixed template. Never write alert text yourself.
 - If the data cannot answer, say so and say which tool or dataset would be needed.
@@ -45,7 +46,7 @@ const TOOLS = [
   { name: "get_stretch", description: "Everything about one 500 m stretch: measured movement by pass, ML hazard probability and drivers, exposure, priority.", input_schema: { type: "object", properties: { stretch_id: { type: "string" } }, required: ["stretch_id"] } },
   { name: "river_outlook", description: "Jamuna discharge today vs past years, 7-day trend and forecast peak (Copernicus GloFAS), basin rain (NOAA GFS).", input_schema: { type: "object", properties: {} } },
   { name: "model_report", description: "How the ML hazard model was back-tested and how it compares with baselines.", input_schema: { type: "object", properties: {} } },
-  { name: "plan_response", description: "Allocate geobag crews (one stretch each) and shelter places to protect the most people.", input_schema: { type: "object", properties: { crews: { type: "integer", minimum: 0, maximum: 50 }, shelter: { type: "integer", minimum: 0, maximum: 20000 } } } },
+  { name: "plan_response", description: "Allocate geobag crews (one stretch each, about Tk 5 crore per 500 m stretch) and shelter places to protect the most people.", input_schema: { type: "object", properties: { crews: { type: "integer", minimum: 0, maximum: 50 }, shelter: { type: "integer", minimum: 0, maximum: 20000 }, budget_crore: { type: "number", minimum: 0 } } } },
   { name: "alert_for", description: "The official fixed-template alert for a stretch (Bangla 'bn' or English 'en') and its recipients.", input_schema: { type: "object", properties: { stretch_id: { type: "string" }, lang: { type: "string", enum: ["bn", "en"] } }, required: ["stretch_id"] } },
   { name: "search_knowledge", description: "Search the methods, model card, coverage notes and 2026 newspaper erosion reports. Returns cited text chunks.", input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
 ];
@@ -69,7 +70,7 @@ async function runTool(ctx: Ctx, name: string, input: Json): Promise<Json> {
       const level = input.level as string | undefined;
       const limit = Math.max(1, Math.min(Number(input.limit ?? 10), 50));
       const rows = props.filter((p) => !level || p.level === level).sort((a, b) => Number(a.level !== "red") - Number(b.level !== "red") || b.retreat_m - a.retreat_m)
-        .map((p) => { const q = pri?.stretches.find((x) => x.id === p.id); return { id: p.id, level: p.level, side: p.side, retreat_m: p.retreat_m, homes_near: p.homes_near, lat: p.centre[1], lon: p.centre[0], p_next_pass: q?.p ?? null, priority: q?.priority ?? null }; });
+        .map((p) => { const q = pri?.stretches.find((x) => x.id === p.id); return { id: p.id, level: p.level, side: p.side, retreat_m: p.retreat_m, homes_near: p.homes_near, lat: p.centre[1], lon: p.centre[0], chance_of_new_land_loss: q?.p ?? null, priority: q?.priority ?? null }; });
       return { count: rows.length, stretches: rows.slice(0, limit) };
     }
     case "get_stretch": {
@@ -77,8 +78,11 @@ async function runTool(ctx: Ctx, name: string, input: Json): Promise<Json> {
       if (!p) return { error: `unknown stretch ${input.stretch_id}` };
       return { id: p.id, level: p.level, side: p.side, centre_lon_lat: p.centre, retreat_m: p.retreat_m, land_lost_ha: p.lost_ha, homes_within_200m: p.homes_near,
         bank_position_m_by_pass: Object.fromEntries(m.passes.map((x, i) => [x.date, p.history_m[i]])),
-        ml_hazard: hz?.stretches.find((s) => s.id === p.id)?.scenarios ?? null,
-        exposure: ex?.stretches.find((s) => s.id === p.id) ?? null, priority: pri?.stretches.find((s) => s.id === p.id) ?? null };
+        ml_hazard: (() => { const sc = hz?.stretches.find((s) => s.id === p.id)?.scenarios; return sc ? { chance_of_new_land_loss: sc.river_not_rising.p, meaning: "chance of losing >= 30 m of new land in the coming weeks", drivers: sc.river_not_rising.drivers } : null; })(),
+        exposure: (() => { const e = ex?.stretches.find((s) => s.id === p.id); return e ? { people_living_near_the_new_bank_est: e.people_est, homes_near_the_new_bank: e.homes,
+          people_inside_high_end_forecast_zone_est: e.people_in_high_zone_est, homes_inside_high_end_forecast_zone: e.homes_in_high_zone, nearest_home_m: e.nearest_home_m, assets: e.assets,
+          note: "Quote 'inside the high-end forecast zone' for people at risk; 'near the new bank' is a wider count." } : null; })(),
+        priority: pri?.stretches.find((s) => s.id === p.id) ?? null };
     }
     case "river_outlook": {
       const o = await load<OutlookFile>(ctx, "outlook.json");
@@ -89,11 +93,14 @@ async function runTool(ctx: Ctx, name: string, input: Json): Promise<Json> {
     }
     case "model_report":
       if (!hz) return { error: "model output missing" };
-      return { label: hz.label, model: hz.model, n_rows: hz.n_rows, base_rate: hz.base_rate, backtest: hz.backtest,
-        backtest_without_outlook: hz.backtest_without_outlook, learned_beats_baselines: hz.learned_beats_baselines, status: hz.status };
+      return { label: hz.label, model: hz.model, model_text: hz.model_text, n_rows: hz.n_rows, n_segments: hz.n_segments, base_rate: hz.base_rate, backtest: hz.backtest,
+        learned_beats_baselines: hz.learned_beats_baselines, status: hz.status, limits: hz.limits,
+        evaluation: (hz as unknown as { evaluation?: { method: string; ci: { auc_95: number[] }; permutation_p: number } }).evaluation
+          ? { method: (hz as unknown as { evaluation: { method: string } }).evaluation.method, auc_95_ci: (hz as unknown as { evaluation: { ci: { auc_95: number[] } } }).evaluation.ci.auc_95,
+              permutation_p: (hz as unknown as { evaluation: { permutation_p: number } }).evaluation.permutation_p } : null };
     case "plan_response":
       if (!pri) return { error: "priorities missing" };
-      return { scenario: pri.scenario, ...plan(pri.stretches, Number(input.crews ?? 5), Number(input.shelter ?? 500)) };
+      return { scenario: pri.scenario, ...plan(pri.stretches, Number(input.crews ?? 5), Number(input.shelter ?? 500), { budgetCrore: input.budget_crore == null ? null : Number(input.budget_crore) }) };
     case "alert_for": {
       const p = byId(input.stretch_id);
       if (!p) return { error: `unknown stretch ${input.stretch_id}` };

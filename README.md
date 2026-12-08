@@ -54,7 +54,11 @@ python tools/fetch_osm_assets.py                       # OpenStreetMap assets   
 
 # Rebuild the outputs the app reads (webapp/public/data):
 python -m src.pipeline.scorecard                       # trend forecast + news back-test
-python -m src.pipeline.export_shield                   # hazard, exposure, outlook, priorities
+python -m src.pipeline.export_shield                   # full-bank panel, hazard v2, exposure, outlook, planner
+python -m src.pipeline.export_evidence                 # validation.json: the Evidence page
+python tools/fetch_embankments.py                      # embankment lines (OpenStreetMap)
+python -m src.pipeline.export_embankments              # Embankment Guard
+python tools/s2_bankcheck.py --before 2026-03-01/2026-05-31 --after 2026-10-15/2026-12-31   # optional: second sensor
 python -m src.agent.knowledge                          # knowledge base for the assistant
 
 # Web app
@@ -79,7 +83,7 @@ cd webapp && npm install && npm run dev                # http://localhost:3000
 src/compute/     the science, deterministic and tested: water mask, bank lines, retreat, trend forecast,
                  news back-test, hazard model, river outlook, exposure, planner
 src/agent/       assistant tools, knowledge retrieval (TF-IDF), number-grounding guardrail
-src/pipeline/    exports for the web app (export_web, scorecard, export_shield)
+src/pipeline/    exports for the web app (export_web, scorecard, export_shield, export_evidence, export_embankments)
 mcp_server/      MCP server over src/agent/tools.py
 tools/           NISAR coverage and box-only download, outlook and OpenStreetMap fetchers, checks
 webapp/          Next.js app (MapLibre GL, deck.gl, Recharts) + /api/assistant
@@ -122,9 +126,10 @@ Other data:
 
 | Member | Role |
 | --- | --- |
-| Kishan Modhu | Team lead, ML and back-test |
-| Kazi Majedul Islam | Backend, research, geospatial |
-| Mahbub Al Hasan Akib | Radar (SAR), video editing |
-| Raihana Ferdosh | Story, video and presentation |
+| Kishan Modhu | Team lead, AI/ML engineer |
+| Kazi Majedul Islam | Full-stack developer |
+| Anika Rahman | Presentation and communication lead |
+| Maisa Monoara Moule | Researcher |
+| Mahbub Al Hasan Akib | Domain expert |
 
 Licence: Apache-2.0 (see `LICENSE`).

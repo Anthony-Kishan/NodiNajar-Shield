@@ -12,6 +12,7 @@ const MAIN = [
   { href: "/map/", label: "Map", icon: IconMap },
   { href: "/forecast/", label: "Forecast", icon: IconTrend, ai: true },
   { href: "/plan/", label: "Plan", icon: IconUsers },
+  { href: "/validation/", label: "Evidence", icon: IconCheck },
   { href: "/assistant/", label: "Ask", icon: IconChat, ai: true },
 ];
 const MORE = [
@@ -20,7 +21,7 @@ const MORE = [
   { href: "/why/", label: "Why it moves", sub: "Rain, river level and the bank", icon: IconLayers },
   { href: "/proof/", label: "Track record", sub: "Back-test against news reports", icon: IconCheck },
   { href: "/alerts/", label: "Alerts", sub: "Bangla and English SMS", icon: IconBell },
-  { href: "/embankments/", label: "Embankments", sub: "Coming next: InSAR", icon: IconShield },
+  { href: "/embankments/", label: "Embankments", sub: "River closing in · InSAR settlement", icon: IconShield },
   { href: "/methods/", label: "Methods & data", sub: "How every number is made", icon: IconBook },
   { href: "/docs/", label: "Docs & pitch", sub: "Pitch deck, architecture, live KPIs", icon: IconGrid },
 ];

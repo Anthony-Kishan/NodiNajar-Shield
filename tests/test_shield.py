@@ -176,3 +176,45 @@ def test_plan_zero_resources_and_validation():
     assert r["actions"] == [] and r["expected_people_covered"] == 0
     with pytest.raises(ValueError):
         pl.plan(PL, -1, 0)
+
+
+def test_plan_shelter_goes_to_most_likely_stretch_first():
+    # v1 bug: shelter sorted by expected people put all places on the big, unlikely stretch
+    s = [{"id": "BIG", "p": 0.3, "people_est": 400, "people_in_high_zone_est": 400},   # EV 120
+         {"id": "LIKELY", "p": 0.7, "people_est": 100, "people_in_high_zone_est": 100}]  # EV 70
+    r = pl.plan(s, crews=0, shelter=300)
+    assert r["actions"][0] == {"id": "LIKELY", "action": "evacuate", "places": 100, "expected_people": 70.0}
+    assert r["actions"][1]["places"] == 200
+    assert r["expected_people_covered"] == 130.0  # v1 gave 90
+
+
+def test_plan_budget_compliance_and_effectiveness():
+    r = pl.plan(PL, crews=5, shelter=0, budget_crore=5.0)  # Tk 5 crore buys one 500 m stretch
+    assert r["crews_funded"] == 1 and [a["id"] for a in r["actions"]] == ["B"]
+    r = pl.plan(PL, crews=0, shelter=1000, compliance=0.5)
+    assert next(a for a in r["actions"] if a["id"] == "A")["places"] == 25
+    r = pl.plan(PL, crews=1, shelter=0, effectiveness=0.5)
+    assert r["actions"][0]["expected_people"] == 25.0
+    with pytest.raises(ValueError):
+        pl.plan(PL, 1, 0, compliance=1.5)
+
+
+def test_optimal_matches_or_beats_greedy():
+    import random
+    rnd = random.Random(3)
+    s = [{"id": f"S{i}", "p": round(rnd.random(), 2), "people_est": rnd.randint(0, 400),
+          "people_in_high_zone_est": rnd.randint(0, 300)} for i in range(25)]
+    for crews, shelter in ((0, 0), (2, 100), (5, 500), (10, 2000)):
+        g = pl.plan(s, crews, shelter)["expected_people_covered"]
+        o = pl.optimal(s, crews, shelter)["expected_people_covered"]
+        assert o >= g - 0.5
+
+
+def test_compare_and_sites():
+    c = pl.compare(PL, crews=1, shelter=60, recent_move={"D": 200.0})
+    assert c["strategies"]["nodinajar"]["expected_people_covered"] >= c["strategies"]["latest_visible_loss"]["expected_people_covered"]
+    assert c["optimal_expected_people"] >= c["strategies"]["nodinajar"]["expected_people_covered"] - 0.1
+    st = [{"id": "A", "p": 0.8, "centre": [89.0, 24.0]}]
+    sites = [{"name": "near", "lat": 24.0, "lon": 89.01}, {"name": "far", "lat": 24.3, "lon": 89.0}]
+    a = pl.assign_sites(st, sites, [{"id": "A", "places": 300}], capacity=250, max_km=3)
+    assert a["assignments"][0]["sites"][0]["site"] == "near" and a["unplaced_people"] == 50

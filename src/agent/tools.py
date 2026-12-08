@@ -67,8 +67,29 @@ def get_stretch(stretch_id: str) -> dict:
     return {"id": s["id"], "level": s["level"], "side": s["side"], "centre_lon_lat": s["centre"],
             "retreat_m": s["retreat_m"], "land_lost_ha": s["lost_ha"], "homes_within_200m": s["homes_near"],
             "bank_position_m_by_pass": dict(zip([p["date"] for p in m["passes"]], s["history_m"])),
-            "trend_forecast": fc, "ml_hazard": hz and hz["scenarios"],
-            "exposure": _by_id("exposure.json").get(s["id"]), "priority": _by_id("priorities.json").get(s["id"])}
+            "trend_forecast": fc, "ml_hazard": _hazard_view(hz),
+            "exposure": _exposure_view(_by_id("exposure.json").get(s["id"])),
+            "priority": _by_id("priorities.json").get(s["id"])}
+
+
+def _hazard_view(hz: dict | None) -> dict | None:
+    """One chance per stretch (v2 has no river scenarios), with its meaning spelled out."""
+    if not hz or not hz.get("scenarios"):
+        return None
+    sc = hz["scenarios"]["river_not_rising"]
+    return {"chance_of_new_land_loss": sc["p"], "meaning": "chance of losing >= 30 m of new land in the coming weeks",
+            "drivers": sc["drivers"]}
+
+
+def _exposure_view(e: dict | None) -> dict | None:
+    """Exposure with unambiguous names: people near the new bank vs people inside the high-end forecast zone."""
+    if not e:
+        return None
+    return {"people_living_near_the_new_bank_est": e["people_est"], "homes_near_the_new_bank": e["homes"],
+            "people_inside_high_end_forecast_zone_est": e["people_in_high_zone_est"],
+            "homes_inside_high_end_forecast_zone": e["homes_in_high_zone"],
+            "nearest_home_m": e["nearest_home_m"], "assets": e["assets"],
+            "note": "Quote 'inside the high-end forecast zone' for people at risk; 'near the new bank' is a wider count."}
 
 
 def river_outlook() -> dict:
@@ -84,8 +105,14 @@ def river_outlook() -> dict:
 def model_report() -> dict:
     """How the ML hazard model was tested and how it compares with simple baselines."""
     h = _j("hazard.json")
-    return {k: h[k] for k in ("label", "model", "n_rows", "base_rate", "backtest", "backtest_without_outlook",
-                              "learned_beats_baselines", "from_pass", "status")}
+    out = {k: h.get(k) for k in ("label", "model", "model_text", "n_rows", "n_segments", "base_rate", "backtest",
+                                 "learned_beats_baselines", "from_pass", "status", "limits")}
+    ev = h.get("evaluation")
+    if ev:
+        out["evaluation"] = {"method": ev["method"], "auc_95_ci": ev["ci"]["auc_95"], "permutation_p": ev["permutation_p"],
+                             "features_chosen": ev["features_chosen"],
+                             "watch_list_top_20pct": {k: v["watch"][1] for k, v in ev["models"].items()}}
+    return out
 
 
 def plan_response(crews: int = 5, shelter: int = 500) -> dict:
