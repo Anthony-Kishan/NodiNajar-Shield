@@ -174,9 +174,14 @@ export default function Validation() {
           <div className="card">
             <h3>Next checks</h3>
             <ol className="steps" style={{ marginTop: 12 }}>
-              <li><span><b>Second sensor</b><span className="muted">{v.second_sensor
-                ? <>Sentinel-2, {fmtDate(v.second_sensor.before.date)} → {fmtDate(v.second_sensor.after.date)}: {v.second_sensor.lost_land} of {v.second_sensor.segments_measured} segments lost land; the watch list caught {v.second_sensor.caught_by_watch_list} (precision {v.second_sensor.precision == null ? "–" : pc(v.second_sensor.precision)} vs base rate {v.second_sensor.base_rate == null ? "–" : pc(v.second_sensor.base_rate)}).</>
-                : "Trace the bank on clear pre- and post-monsoon Sentinel-2 scenes and score every watch-list stretch with an optical sensor (tools/s2_bankcheck.py)."}</span></span></li>
+              <li><span><b>Second sensor (Sentinel-2)</b><span className="muted">{(() => {
+                const m = v.second_sensor?.measure, f = v.second_sensor?.forecast;
+                if (!m && !f) return "Optical bank lines before and after the monsoon, and after the last radar pass (tools/s2_bankcheck.py).";
+                return <>
+                  {m && <>Measurement, {fmtDate(m.before.date)} → {fmtDate(m.after.date)}: where radar measured at least {m.large_losses?.radar_at_least_m} m of loss, Sentinel-2 also saw at least 30 m on {m.large_losses?.optical_also_lost} of {m.large_losses?.segments} segments (median {m.large_losses?.optical_median_m} m); where radar saw under 30 m, the optical median is {m.large_losses?.optical_median_where_radar_under_30_m} m. Over all {m.score.segments} segments the rank agreement is weak (Spearman ρ {m.score.spearman_rho}): the dry-season waterline wanders on low sandy banks and this window is longer than the radar season. </>}
+                  {f && <>Forecast after the last radar pass, {fmtDate(f.before.date)} → {fmtDate(f.after.date)}: only {f.score.lost_land} of {f.score.segments} segments lost at least 30 m as the flood receded; {f.score.caught_by_watch_list} of them were on the watch list ({f.score.watch_list_size} segments{f.score.auc != null ? `, AUC ${f.score.auc}` : ""}). So few events cannot establish skill; the 2027 monsoon is the real test.</>}
+                </>;
+              })()}</span></span></li>
               <li><span><b>Ground truth on site</b><span className="muted">BWDB Sirajganj and union parishads: dated photos at the top 10 stretches; geolocate the {v.news_scorecard?.counts.unscorable ?? 0} reports named only to a union.</span></span></li>
               <li><span><b>More seasons</b><span className="muted">NISAR 2027 and Sentinel-1 back to 2016. The challenger model is re-scored on every pass and promoted only if it wins on unseen bank.</span></span></li>
             </ol>

@@ -213,6 +213,22 @@ def channel_width_test(data: Path, segs: list[dict], dates: list[str]) -> dict |
             "verdict": "not used: no better than chance on this season"}
 
 
+def s2_summary(s2: dict | None) -> dict | None:
+    """Sentinel-2 check without the per-segment rows; for the measurement check, agreement on large radar losses."""
+    if not s2:
+        return None
+    out = {k: v for k, v in s2.items() if k != "rows"}
+    if s2.get("check") == "measure":
+        rows = [r for r in s2["rows"] if r.get("radar_m") is not None]
+        big = [r for r in rows if r["radar_m"] >= 100]
+        small = [r["move_corrected_m"] for r in rows if r["radar_m"] < 30]
+        out["large_losses"] = {"radar_at_least_m": 100, "segments": len(big),
+                               "optical_also_lost": sum(r["move_corrected_m"] >= 30 for r in big),
+                               "optical_median_m": float(np.median([r["move_corrected_m"] for r in big])) if big else None,
+                               "optical_median_where_radar_under_30_m": float(np.median(small)) if small else None}
+    return out
+
+
 def main() -> None:
     data, raw = ROOT / "webapp" / "public" / "data", ROOT / "data"
     hazard = _load(data / "hazard.json")
@@ -239,7 +255,7 @@ def main() -> None:
     out = {
         "generated": date.today().isoformat(),
         "rejected_signals": rejected,
-        "second_sensor": {k: v for k, v in (_load(raw / "s2_bankcheck.json") or {}).items() if k != "rows"} or None,
+        "second_sensor": {c: s2_summary(_load(raw / f"s2_{c}.json")) for c in ("measure", "forecast")},
         "status": "PROVISIONAL (NISAR 2026 data are provisional; one monsoon)",
         "water": {"reference": dswx.get("product") if dswx else None, "how": dswx.get("how") if dswx else None,
                   "grid": dswx.get("grid") if dswx else None,

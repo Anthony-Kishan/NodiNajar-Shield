@@ -136,3 +136,52 @@ def test_coherence_mask_and_section_anomaly():
     assert np.isnan(m[:, 1]).all() and not np.isnan(m[:, 0]).any()
     a = insar.section_anomaly([-2, -3, -2, -30, -2, -3, None])
     assert a[3]["status"] == "red" and a[0]["status"] == "green" and a[6]["status"] == "unknown"
+
+
+# ---------------- Sentinel-2 second-sensor check (tools/s2_bankcheck.py) ----------------
+
+def _s2():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("s2", Path(__file__).resolve().parents[1] / "tools" / "s2_bankcheck.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_s2_bank_ignores_ponds_outside_window_and_edges():
+    s2 = _s2()
+    row = np.zeros(400, bool)
+    row[50:55] = True      # a pond far west, outside the window
+    row[200:300] = True    # main river
+    cloud = np.zeros(400, bool)
+    assert s2.bank_x(row, cloud, 120, 380, "west") == 200
+    assert s2.bank_x(row, cloud, 120, 380, "east") == 299
+    assert s2.bank_x(row, cloud, 220, 380, "west") is None   # water at the window edge
+    cloud[150] = True
+    assert s2.bank_x(row, cloud, 120, 380, "west") is None   # cloud in the window
+
+
+def test_s2_segment_move_and_shift():
+    s2 = _s2()
+    h, w = 30, 400
+    before, after = np.zeros((h, w), bool), np.zeros((h, w), bool)
+    before[:, 200:300] = True
+    after[:, 197:300] = True   # west bank moved 3 px = 60 m into the land
+    cl = np.zeros((h, w), bool)
+    mv = s2.segment_move((before, cl), (after, cl), list(range(5, 25)), 250, "west", res=20, window_m=1500)
+    assert mv == pytest.approx(60.0)
+    rows = [{"side": "west", "move_m": 60.0}, {"side": "west", "move_m": 20.0}, {"side": "west", "move_m": 20.0},
+            {"side": "east", "move_m": 5.0}]
+    shift = s2.remove_shift(rows)
+    assert shift["west"] == 20.0 and rows[0]["lost"] and not rows[1]["lost"]
+
+
+def test_s2_scores():
+    s2 = _s2()
+    rows = [{"lost": True, "on_watch": True, "p": 0.3}, {"lost": False, "on_watch": False, "p": 0.01},
+            {"lost": True, "on_watch": False, "p": 0.1}, {"lost": False, "on_watch": True, "p": 0.2}]
+    f = s2.score_forecast(rows)
+    assert f["caught_by_watch_list"] == 1 and f["precision"] == 0.5 and f["base_rate"] == 0.5
+    m = s2.score_measure([{"move_corrected_m": v, "radar_m": v + 5} for v in (0, 10, 40, 80, 120, 5)])
+    assert m["spearman_rho"] == 1.0 and m["both_lost"] == 3

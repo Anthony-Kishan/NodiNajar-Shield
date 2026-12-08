@@ -1,126 +1,213 @@
 """
-Independent check with a second sensor: did the watch-list stretches really lose land?
+Independent check with a second sensor (ESA Sentinel-2, optical, free, no account).
 
-Radar measured the bank; the model was tested on radar labels. This tool checks the
-same stretches with an optical satellite (ESA Sentinel-2 L2A, free, no account):
-it traces the outer bank on the clearest scene before the monsoon and the clearest
-scene after it, and measures how far the bank moved in every 500 m segment of
-webapp/public/data/bankpanel.json. Then it scores the hazard watch list against it.
+Two checks, two different questions:
 
-    pip install pystac-client rasterio numpy pyproj
-    python tools/s2_bankcheck.py --before 2026-03-01/2026-05-31 --after 2026-10-15/2026-12-31
-    python -m src.pipeline.export_evidence        # adds the result to the Evidence page
+  measure   Pre-monsoon scene vs post-monsoon scene. Did the optical satellite see
+            the same land loss the radar measured on each 500 m segment?
+            (validates the radar measurement, not the forecast)
+  forecast  Early-October scene vs late-November/December scene, all after the last
+            radar pass (22 Sep 2026). Did the watch list, issued from radar data only,
+            name the segments that kept losing land while the flood receded?
+            (a forward test on dates the model never saw)
 
-Method (deterministic):
-  * scenes from the Earth Search STAC (AWS open data), cloud cover < 10 % over the box;
-  * water = MNDWI (green - SWIR1) / (green + SWIR1) > 0, SCL cloud/shadow masked;
-  * per 50 m row band, the outermost water pixel on each side (same rule as the radar
-    engine), median per 500 m segment;
-  * a segment "lost land" if the post-monsoon bank is >= 30 m further inland than the
-    pre-monsoon bank (20 m pixels: 30 m is 1.5 pixels; treat 30-60 m as uncertain).
-Output: data/s2_bankcheck.json.
+    pip install pystac-client rasterio numpy scipy pyproj
+    python tools/s2_bankcheck.py measure  --before 2026-02-15/2026-04-30 --after 2026-11-01/2026-12-08
+    python tools/s2_bankcheck.py forecast --before 2026-10-01/2026-10-25 --after 2026-11-20/2026-12-08
+    python -m src.pipeline.export_evidence
+
+Method (same rules as the radar engine, src/compute/bankline.py):
+  * for each date the clearest day is chosen and every Sentinel-2 tile of that day
+    covering the box is mosaicked onto one 20 m grid (EPSG of the radar grid);
+  * water = MNDWI > 0; cloud, shadow and no-data (SCL) are masked;
+  * main river only (bankline.main_river): ponds and narrow creeks cannot set the bank;
+  * per 50 m row band, the outermost main-river pixel within 1.5 km of the segment;
+  * bank-wide shift removed (median change per bank side), because water stands at a
+    different level on the two dates;
+  * "lost land" = corrected movement >= 30 m (1.5 pixels: treat 30 to 60 m as uncertain).
+Output: data/s2_<check>.json
 """
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 STAC = "https://earth-search.aws.element84.com/v1"
 BOX = (89.60, 24.00, 89.92, 24.72)  # west, south, east, north
+RES = 20.0
+WINDOW_M = 1500.0
 THRESH_M = 30.0
 
 
-def best_scene(dates: str):
-    from pystac_client import Client
-    items = list(Client.open(STAC).search(collections=["sentinel-2-l2a"], bbox=BOX, datetime=dates,
-                                          query={"eo:cloud_cover": {"lt": 10}}).items())
-    if not items:
-        raise SystemExit(f"no clear Sentinel-2 scene in {dates}")
-    return sorted(items, key=lambda i: i.properties["eo:cloud_cover"])[0]
+# ---------------- pure functions (tested in tests/test_embankment.py) ----------------
 
-
-def water_mask(item, epsg: int, bounds: tuple[float, float, float, float], res: float = 20.0):
-    """MNDWI water mask resampled onto a common grid (EPSG `epsg`, bounds xmin, ymin, xmax, ymax)."""
-    import rasterio
-    from rasterio.enums import Resampling
-    from rasterio.vrt import WarpedVRT
-    from rasterio.transform import from_origin
-    xmin, ymin, xmax, ymax = bounds
-    w, h = int((xmax - xmin) / res), int((ymax - ymin) / res)
-    tr = from_origin(xmin, ymax, res, res)
-
-    def band(key):
-        with rasterio.open(item.assets[key].href) as src, WarpedVRT(src, crs=f"EPSG:{epsg}", transform=tr, width=w, height=h,
-                                                                      resampling=Resampling.bilinear) as v:
-            return v.read(1).astype("float32")
-    g, s = band("green"), band("swir16")
-    scl = band("scl")
-    m = (g - s) / np.maximum(g + s, 1e-6) > 0
-    cloud = np.isin(np.round(scl), (3, 8, 9, 10))
-    return m, cloud, xmin, ymax, res
-
-
-def bank_x(mask, cloud, xmin, ymax, res, y, side):
-    row = int((ymax - y) / res)
-    if not 0 <= row < mask.shape[0] or cloud[row].mean() > 0.2:
+def bank_x(river_row: np.ndarray, cloud_row: np.ndarray, col_lo: int, col_hi: int, side: str) -> int | None:
+    """Outermost main-river column inside [col_lo, col_hi) on one row; None if unclear."""
+    lo, hi = max(col_lo, 0), min(col_hi, river_row.size)
+    if hi - lo < 3 or cloud_row[lo:hi].any():
         return None
-    cols = np.where(mask[row])[0]
+    cols = np.flatnonzero(river_row[lo:hi])
     if cols.size == 0:
         return None
-    c = cols.min() if side == "west" else cols.max()
-    return xmin + (c + 0.5) * res
+    c = int(cols.min() if side == "west" else cols.max()) + lo
+    if (side == "west" and c == lo) or (side == "east" and c == hi - 1):
+        return None  # water reaches the window edge: the bank is outside the window
+    return c
+
+
+def segment_move(before: tuple, after: tuple, rows: list[int], col_c: int, side: str, res: float = RES,
+                 window_m: float = WINDOW_M) -> float | None:
+    """Median outward movement (m, + = into the land) over the rows of one segment."""
+    w = int(window_m / res)
+    moves = []
+    for r in rows:
+        if not (0 <= r < before[0].shape[0]):
+            continue
+        xb = bank_x(before[0][r], before[1][r], col_c - w, col_c + w, side)
+        xa = bank_x(after[0][r], after[1][r], col_c - w, col_c + w, side)
+        if xb is None or xa is None:
+            continue
+        moves.append((xb - xa) * res if side == "west" else (xa - xb) * res)
+    return float(np.median(moves)) if len(moves) >= 5 else None
+
+
+def remove_shift(rows: list[dict]) -> dict[str, float]:
+    """Subtract the median movement per bank side (water level differs between the dates)."""
+    shift = {}
+    for side in ("west", "east"):
+        v = [r["move_m"] for r in rows if r["side"] == side]
+        shift[side] = float(np.median(v)) if v else 0.0
+    for r in rows:
+        r["move_corrected_m"] = round(r["move_m"] - shift[r["side"]], 1)
+        r["lost"] = r["move_corrected_m"] >= THRESH_M
+    return shift
+
+
+def score_forecast(rows: list[dict]) -> dict:
+    from sklearn.metrics import roc_auc_score
+    y = np.array([r["lost"] for r in rows], int)
+    w = np.array([bool(r.get("on_watch")) for r in rows])
+    p = np.array([r.get("p") or 0.0 for r in rows])
+    tp = int((w & (y == 1)).sum())
+    out = {"segments": len(rows), "lost_land": int(y.sum()), "watch_list_size": int(w.sum()),
+           "caught_by_watch_list": tp, "base_rate": round(float(y.mean()), 3) if len(y) else None,
+           "precision": round(tp / w.sum(), 3) if w.sum() else None,
+           "recall": round(tp / y.sum(), 3) if y.sum() else None}
+    if 0 < y.sum() < len(y):
+        out["auc"] = round(float(roc_auc_score(y, p)), 3)
+    return out
+
+
+def score_measure(rows: list[dict]) -> dict:
+    from scipy.stats import spearmanr
+    pairs = [(r["move_corrected_m"], r["radar_m"]) for r in rows if r.get("radar_m") is not None]
+    if len(pairs) < 5:
+        return {"segments": len(pairs)}
+    o, rd = np.array(pairs).T
+    rho, pval = spearmanr(o, rd)
+    both = int(((o >= THRESH_M) & (rd >= THRESH_M)).sum())
+    return {"segments": len(pairs), "spearman_rho": round(float(rho), 3), "p_value": round(float(pval), 4),
+            "radar_lost": int((rd >= THRESH_M).sum()), "optical_lost": int((o >= THRESH_M).sum()),
+            "both_lost": both, "median_abs_difference_m": round(float(np.median(np.abs(o - rd))), 1)}
+
+
+# ---------------- data ----------------
+
+def pick_day(dates: str):
+    """All tiles of the clearest day that covers the most of the box."""
+    from pystac_client import Client
+    items = list(Client.open(STAC).search(collections=["sentinel-2-l2a"], bbox=BOX, datetime=dates,
+                                          query={"eo:cloud_cover": {"lt": 20}}).items())
+    if not items:
+        raise SystemExit(f"no Sentinel-2 scene under 20% cloud in {dates}")
+    days: dict[str, list] = {}
+    for it in items:
+        days.setdefault(it.properties["datetime"][:10], []).append(it)
+    best = max(days.items(), key=lambda kv: (len({i.properties.get("s2:mgrs_tile", i.id.split("_")[1]) for i in kv[1]}),
+                                             -max(i.properties["eo:cloud_cover"] for i in kv[1])))
+    return best[0], best[1]
+
+
+def mosaic(items, epsg: int, bounds: tuple):
+    """MNDWI water and cloud/no-data masks of all tiles of one day on one grid."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import from_origin
+    from rasterio.vrt import WarpedVRT
+    xmin, ymin, xmax, ymax = bounds
+    w, h = int((xmax - xmin) / RES), int((ymax - ymin) / RES)
+    tr = from_origin(xmin, ymax, RES, RES)
+    water = np.zeros((h, w), bool)
+    valid = np.zeros((h, w), bool)
+    cloud = np.zeros((h, w), bool)
+    for it in items:
+        def band(key, rs=Resampling.bilinear):
+            with rasterio.open(it.assets[key].href) as src, WarpedVRT(src, crs=f"EPSG:{epsg}", transform=tr, width=w,
+                                                                          height=h, resampling=rs, nodata=0) as v:
+                return v.read(1).astype("float32")
+        g, s, scl = band("green"), band("swir16"), band("scl", Resampling.nearest)
+        ok = (scl > 0) & ~valid
+        bad = np.isin(scl, (1, 3, 8, 9, 10))
+        water[ok] = ((g - s) / np.maximum(g + s, 1e-6) > 0)[ok]
+        cloud[ok] = bad[ok]
+        valid |= scl > 0
+    cloud |= ~valid
+    return water, cloud
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--before", required=True, help="date range for the pre-monsoon scene, e.g. 2026-03-01/2026-05-31")
-    ap.add_argument("--after", required=True, help="date range for the post-monsoon scene")
+    ap.add_argument("check", choices=("measure", "forecast"))
+    ap.add_argument("--before", required=True)
+    ap.add_argument("--after", required=True)
     a = ap.parse_args()
     from pyproj import Transformer
+
+    from src.compute.bankline import main_river
     data = ROOT / "webapp" / "public" / "data"
     panel = json.loads((data / "bankpanel.json").read_text())
     hazard = json.loads((data / "hazard.json").read_text())
     epsg = panel["epsg"]
     t = Transformer.from_crs(4326, epsg, always_xy=True)
-    x0, y0 = t.transform(BOX[0], BOX[1])
-    x1, y1 = t.transform(BOX[2], BOX[3])
-    bounds = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-    pre, post = best_scene(a.before), best_scene(a.after)
-    mb = water_mask(pre, epsg, bounds)
-    ma = water_mask(post, epsg, bounds)
-    watch = {s["id"]: s.get("watch") for s in hazard.get("segments", [])}
+    xs, ys = t.transform([BOX[0], BOX[2], BOX[0], BOX[2]], [BOX[1], BOX[1], BOX[3], BOX[3]])
+    bounds = (min(xs), min(ys), max(xs), max(ys))
+    d_before, it_before = pick_day(a.before)
+    d_after, it_after = pick_day(a.after)
+    print(f"before {d_before} ({len(it_before)} tiles), after {d_after} ({len(it_after)} tiles)")
+    wb, cb = mosaic(it_before, epsg, bounds)
+    wa, ca = mosaic(it_after, epsg, bounds)
+    rb, ra = main_river(wb, RES), main_river(wa, RES)
+    hz = {s["id"]: s for s in hazard.get("segments", [])}
     rows = []
     for s in panel["segments"]:
-        _, yc = t.transform(*s["centre"])
-        moves = []
-        for dy in np.arange(-225, 226, 50):
-            xb = bank_x(*mb, yc + dy, s["side"])
-            xa = bank_x(*ma, yc + dy, s["side"])
-            if xb is not None and xa is not None:
-                moves.append((xb - xa) if s["side"] == "west" else (xa - xb))
-        if len(moves) < 6:
+        xc, yc = t.transform(*s["centre"])
+        col = int((xc - bounds[0]) / RES)
+        rws = [int((bounds[3] - (yc + dy)) / RES) for dy in range(-240, 241, 20)]
+        mv = segment_move((rb, cb), (ra, ca), rws, col, s["side"])
+        if mv is None:
             continue
-        mv = float(np.median(moves))
-        rows.append({"id": s["id"], "side": s["side"], "optical_move_m": round(mv, 1), "lost": mv >= THRESH_M,
-                     "on_watch": bool(watch.get(s["id"]))})
-    lost = [r for r in rows if r["lost"]]
-    caught = [r for r in lost if r["on_watch"]]
-    flagged = [r for r in rows if r["on_watch"]]
-    out = {"sensor": "ESA Sentinel-2 L2A via Earth Search (AWS open data)",
-           "before": {"id": pre.id, "date": pre.properties["datetime"][:10], "cloud": pre.properties["eo:cloud_cover"]},
-           "after": {"id": post.id, "date": post.properties["datetime"][:10], "cloud": post.properties["eo:cloud_cover"]},
-           "segments_measured": len(rows), "lost_land": len(lost), "watch_list_size": len(flagged),
-           "caught_by_watch_list": len(caught), "recall": round(len(caught) / len(lost), 3) if lost else None,
-           "precision": round(len(caught) / len(flagged), 3) if flagged else None,
-           "base_rate": round(len(lost) / len(rows), 3) if rows else None, "threshold_m": THRESH_M, "rows": rows}
-    p = ROOT / "data" / "s2_bankcheck.json"
+        h = [v for v in s["corrected_m"] if v is not None]
+        rows.append({"id": s["id"], "side": s["side"], "move_m": round(mv, 1),
+                     "radar_m": round(max(h), 1) if h else None,  # land lost by radar over the season
+                     "p": hz.get(s["id"], {}).get("p"), "on_watch": bool(hz.get(s["id"], {}).get("watch"))})
+    if not rows:
+        sys.exit("no segment measured on both dates (clouds or tile gaps); try other date ranges")
+    shift = remove_shift(rows)
+    score = score_measure(rows) if a.check == "measure" else score_forecast(rows)
+    out = {"check": a.check, "sensor": "ESA Sentinel-2 L2A via Earth Search (AWS open data)",
+           "before": {"date": d_before, "tiles": [i.id for i in it_before]},
+           "after": {"date": d_after, "tiles": [i.id for i in it_after]},
+           "bank_shift_removed_m": {k: round(v, 1) for k, v in shift.items()}, "threshold_m": THRESH_M,
+           "score": score, "rows": rows}
+    p = ROOT / "data" / f"s2_{a.check}.json"
     p.write_text(json.dumps(out))
-    print(f"{len(rows)} segments, {len(lost)} lost land by Sentinel-2; watch list caught {len(caught)} "
-          f"(precision {out['precision']}, base rate {out['base_rate']}) -> {p}")
+    print(f"{a.check}: {json.dumps(score)}; bank shift removed {out['bank_shift_removed_m']} -> {p}")
 
 
 if __name__ == "__main__":

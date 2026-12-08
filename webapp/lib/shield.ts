@@ -143,10 +143,15 @@ export const MODEL_NAMES: Record<string, string> = {
 export interface WaterDate { date: string; pixels_compared: number; cloud_or_partial_skipped: number; agreement_pct: number; all_land_baseline_pct: number; water_iou_pct: number; water_precision_pct: number; water_recall_pct: number; water_f1: number; kappa: number }
 export interface EvidenceModel extends ModelScore { auc: number; watch: WatchRow[]; average_precision: number }
 export interface NewsReplayRow { event: string; place: string; event_date: string; stretch: string; source: string; url: string; detected_date: string | null; detected_lead_days: number | null; watch_from: string | null; watch_lead_days: number | null; watch_outcome: string }
+export interface S2Check {
+  check: string; large_losses?: { radar_at_least_m: number; segments: number; optical_also_lost: number; optical_median_m: number | null; optical_median_where_radar_under_30_m: number | null }; before: { date: string }; after: { date: string }; bank_shift_removed_m: Record<string, number>;
+  score: { segments: number; spearman_rho?: number; p_value?: number; radar_lost?: number; optical_lost?: number; both_lost?: number; median_abs_difference_m?: number;
+    lost_land?: number; watch_list_size?: number; caught_by_watch_list?: number; base_rate?: number | null; precision?: number | null; recall?: number | null; auc?: number };
+}
 export interface ValidationFile {
   generated: string; status: string;
   rejected_signals: { signal: string; auc: number; verdict: string; n?: number; positives?: number }[];
-  second_sensor: { sensor: string; before: { date: string }; after: { date: string }; segments_measured: number; lost_land: number; watch_list_size: number; caught_by_watch_list: number; recall: number | null; precision: number | null; base_rate: number | null } | null;
+  second_sensor: { measure: S2Check | null; forecast: S2Check | null } | null;
   water: { reference: string; how: string; grid: string; dates: WaterDate[]; reading: string };
   bank_noise: { sigma_m: number; detectable_95_m: number; sigma_raw_m: number; intervals: number; percentiles_m: Record<string, number>; common_mode_m: Record<string, number[]>; dates: string[]; segments: number; threshold_m: number };
   model: {
