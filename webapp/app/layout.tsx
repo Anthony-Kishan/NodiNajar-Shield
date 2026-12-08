@@ -13,12 +13,13 @@ export const metadata: Metadata = {
 const display = Fraunces({ subsets: ["latin"], variable: "--font-display", display: "swap", axes: ["opsz", "SOFT"] });
 const body = Manrope({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
-export const viewport: Viewport = { themeColor: "#f3efe6", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f3efe6", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body>
+        <a href="#main-content" className="skip-link">Skip to content</a>
         <DataProvider>
           <Shell>{children}</Shell>
         </DataProvider>

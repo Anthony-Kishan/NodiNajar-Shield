@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ErrorBox, Loading } from "@/components/Bits";
+import { IconReset } from "@/components/Icons";
 import { Footer } from "@/components/Shell";
 import { Bar, People, PersonGlyph, RibbonLegend, Ring, RiverRibbon, probColor } from "@/components/Visuals";
 import { useRiver } from "@/lib/data";
@@ -22,6 +24,7 @@ function Stepper({ value, set, step, min, max, label, fmt = (v: number) => nf(v)
 const STRAT_COLOR: Record<string, string> = { nodinajar: "#7356d0", most_people: "#0f6f78", latest_visible_loss: "#d0901c", even_spread: "#9aa5a8" };
 
 export default function PlanPage() {
+  const router = useRouter();
   const { data, error } = useRiver();
   const hz = useJson<HazardFile>("hazard.json");
   const ex = useJson<ExposureFile>("exposure.json");
@@ -71,8 +74,16 @@ export default function PlanPage() {
   const best = Math.max(...strategies.map((s) => s.covered), 1);
   const ours = strategies.find((s) => s.k === "nodinajar")?.covered ?? 0;
   const reactive = strategies.find((s) => s.k === "latest_visible_loss")?.covered ?? 0;
-  const isDefault = crews === 5 && shelter === 500 && budget === (pri?.budget_crore ?? 25) && compliance === 100;
+  const defaultBudget = pri?.budget_crore ?? 25;
+  const isDefault = crews === 5 && shelter === 500 && budget === defaultBudget && compliance === 100;
   const sites = pri?.shelter_sites;
+
+  const resetDefaults = () => {
+    setCrews(5);
+    setBudget(defaultBudget);
+    setShelter(500);
+    setCompliance(100);
+  };
 
   return (
     <>
@@ -83,20 +94,26 @@ export default function PlanPage() {
             <h2>Put limited help where it protects the most people</h2>
             <p>Tell NodiNajar what you have this week: crews, money and shelter. It sends each crew to where the chance of new land loss × the people in the way is highest, then fills shelter places on the most likely stretches first.</p>
           </div>
-          <span className="pill blue">{watch.size ? `${input.filter((x) => watch.has(x.id)).length} of ${input.length} map stretches on the watch list` : ""}</span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {watch.size > 0 && <span className="pill blue">{input.filter((x) => watch.has(x.id)).length} of {input.length} map stretches on the watch list</span>}
+            {!isDefault && (
+              <button type="button" className="btn sm" onClick={resetDefaults}><IconReset /> Reset defaults</button>
+            )}
+          </div>
         </div>
 
         <div className="scen-strip">
-          <div className="scen-tile"><div className="t-label">People expected to be hit</div><div className="t-val">{nf(result.expected_people_total)}</div></div>
-          <div className="scen-tile"><div className="t-label">Protected by this plan</div><div className="t-val">{nf(result.expected_people_covered)}</div></div>
-          <div className="scen-tile"><div className="t-label">Crews you can pay for</div><div className="t-val">{result.crews_funded}<small className="muted" style={{ fontSize: 13 }}> of {crews}</small></div></div>
-          <div className="scen-tile"><div className="t-label">vs reacting to visible loss</div><div className="t-val">{reactive ? `+${Math.round(((ours - reactive) / reactive) * 100)}%` : "–"}</div></div>
+          <div className="scen-tile"><div className="t-label">People expected to be hit</div><div className="t-val num">{nf(result.expected_people_total)}</div></div>
+          <div className="scen-tile"><div className="t-label">Protected by this plan</div><div className="t-val num">{nf(result.expected_people_covered)}</div></div>
+          <div className="scen-tile"><div className="t-label">Crews you can pay for</div><div className="t-val num">{result.crews_funded}<small className="muted" style={{ fontSize: 13 }}> of {crews}</small></div></div>
+          <div className="scen-tile"><div className="t-label">vs reacting to visible loss</div><div className="t-val num">{reactive ? `+${Math.round(((ours - reactive) / reactive) * 100)}%` : "–"}</div></div>
         </div>
 
         <section className="grid g-3">
           <div className="card">
-            <h3>What you have</h3>
-            <p className="sub">Planning inputs you set. Nothing here is measured.</p>
+            <div className="card-head">
+              <div><h3>What you have</h3><p className="sub">Planning inputs you set. Nothing here is measured.</p></div>
+            </div>
             <div className="res-block">
               <div className="res-label"><span className="lvl-dot red" /> Geobag crews <span className="dim" style={{ fontWeight: 500 }}>· one 500 m stretch each per 12 days</span></div>
               <Stepper value={crews} set={setCrews} step={1} min={0} max={20} label="crews" />
@@ -120,12 +137,12 @@ export default function PlanPage() {
           </div>
 
           <div className="card tint-people span-2 cover-card">
-            <Ring value={share} total={1} size={190} stroke={18} color="#7356d0" label={<><b style={{ fontSize: 40 }}>{pct(share)}</b><span>of people at risk<br />covered</span></>} />
-            <div>
-              <h3 style={{ fontSize: 24 }}>This plan reaches {pct(share)} of the expected people at risk</h3>
+            <Ring value={share} total={1} size={186} stroke={18} color="#7356d0" label={<><b style={{ fontSize: 38 }}>{pct(share)}</b><span>of people at risk<br />covered</span></>} />
+            <div style={{ minWidth: 0 }}>
+              <h3 style={{ fontSize: "clamp(20px, 2.2vw, 24px)" }}>This plan reaches {pct(share)} of the expected people at risk</h3>
               <p className="muted" style={{ margin: "4px 0 14px" }}>{nf(result.expected_people_covered, 0)} of {nf(result.expected_people_total, 0)} people the model expects to be hit, weighted by chance.</p>
               <People n={30} filled={Math.round(share * 30)} />
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 16 }}>
                 <span className="pill red">{crewActs.length} geobag crews placed</span>
                 {result.crews_funded < crews && <span className="pill amber">{crews - result.crews_funded} crews idle: budget</span>}
                 <span className="pill violet">{nf(evacActs.reduce((a, x) => a + (x.places ?? 0), 0))} people to shelter</span>
@@ -138,9 +155,9 @@ export default function PlanPage() {
         <section className="card" style={{ marginTop: 18 }}>
           <div className="card-head"><div><h3>Same resources, four ways to use them</h3>
             <p className="sub">Expected people protected with your settings above. Every strategy gets the same crews, budget and shelter.</p></div></div>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "grid", gap: 14 }}>
             {[...strategies].sort((a, b) => b.covered - a.covered).map((s) => (
-              <div key={s.k} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 2fr) 80px", gap: 12, alignItems: "center" }}>
+              <div key={s.k} className="strat-row">
                 <div style={{ fontSize: 14 }}>{s.k === "nodinajar" ? <b>{STRATEGY_TEXT[s.k]}</b> : STRATEGY_TEXT[s.k]}</div>
                 <Bar value={s.covered} max={best} color={STRAT_COLOR[s.k]} />
                 <div className="num" style={{ textAlign: "right", fontWeight: 700 }}>{nf(s.covered)}</div>
@@ -153,10 +170,10 @@ export default function PlanPage() {
         </section>
 
         <section className="card" style={{ marginTop: 18 }}>
-          <div className="card-head"><div><h3>Where the help goes</h3><p className="sub">Solid ring: geobag crew. Dashed ring: evacuation. Dot colour: chance of new land loss.</p></div></div>
+          <div className="card-head"><div><h3>Where the help goes</h3><p className="sub">Solid ring: geobag crew. Dashed ring: evacuation. Dot colour: chance of new land loss. Tap any stretch for its alert.</p></div></div>
           <div className="ribbon-wrap light">
             <RiverRibbon banklines={data.banklines} segs={segs.filter((s) => prob.has(s.id))} bbox={data.manifest.aoi_bbox} prob={prob} people={people} marks={marks}
-              onPick={(id) => (window.location.href = `/alerts/?seg=${id}`)} />
+              onPick={(id) => router.push(`/alerts/?seg=${id}`)} />
             <RibbonLegend mode="plan" />{hint}
           </div>
         </section>
@@ -171,12 +188,12 @@ export default function PlanPage() {
                 return (
                   <Link key={a.id} href={`/alerts/?seg=${a.id}`} className="act-card" style={{ ["--accent" as string]: geo ? "#cf4a2f" : "#7356d0" }}>
                     <div className="act-top"><span className="act-num">#{i + 1}</span><span className={`pill ${geo ? "red" : "violet"}`}>{geo ? "Geobag crew" : `Shelter ${nf(a.places ?? 0)}`}</span></div>
-                    <h4>{a.id}{watch.has(a.id) && <span className="pill blue" style={{ marginLeft: 8, fontSize: 10.5 }}>watch list</span>}</h4>
+                    <h4>{a.id}{watch.has(a.id) && <span className="pill blue" style={{ fontSize: 10.5 }}>watch list</span>}</h4>
                     <div className="act-meta">{s ? `${s.side === "west" ? "West" : "East"} bank · ${latStr(s.centre[1])}` : ""}{e?.nearest_home_m != null && ` · nearest home ${e.nearest_home_m} m`}</div>
                     <div style={{ marginTop: 10 }}><Bar value={p} max={0.5} color={probColor(p * 2)} /></div>
                     <div className="act-foot">
-                      <div className="big">{pct(p)}<small>chance of new land loss</small></div>
-                      <div className="big" style={{ textAlign: "right", color: "#7356d0" }}><PersonGlyph /> {e ? nf(e.people_in_high_zone_est) : "–"}<small>people in the way</small></div>
+                      <div className="big num">{pct(p)}<small>chance of new land loss</small></div>
+                      <div className="big num" style={{ textAlign: "right", color: "#7356d0" }}><PersonGlyph /> {e ? nf(e.people_in_high_zone_est) : "–"}<small>people in the way</small></div>
                     </div>
                   </Link>
                 );
@@ -193,7 +210,7 @@ export default function PlanPage() {
               <thead><tr><th>Stretch</th><th>People</th><th>Go to</th><th>Distance</th><th>No room</th></tr></thead>
               <tbody>{sites.assignments.map((a) => (
                 <tr key={a.id}><td><b>{a.id}</b></td><td className="num">{nf(a.places)}</td>
-                  <td>{a.sites.length ? a.sites.map((s) => `${s.site || "School"} (${s.people})`).join(", ") : <span className="muted">no school within {sites.max_km} km</span>}</td>
+                  <td style={{ whiteSpace: "normal", minWidth: 200 }}>{a.sites.length ? a.sites.map((s) => `${s.site || "School"} (${s.people})`).join(", ") : <span className="muted">no school within {sites.max_km} km</span>}</td>
                   <td className="num">{a.sites.length ? `${a.sites[0].km} km` : "–"}</td>
                   <td className="num">{a.unplaced ? <span className="pill amber">{a.unplaced}</span> : "0"}</td></tr>))}</tbody>
             </table></div>

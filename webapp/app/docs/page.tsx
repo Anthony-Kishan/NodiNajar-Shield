@@ -285,6 +285,11 @@ export default function Docs() {
         <div className="docs-layout">
           <aside className="docs-nav" aria-label="Sections">
             <input className="docs-search" type="search" placeholder="Search the docs…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the docs" />
+            <div className="docs-mobile-jump" aria-label="Jump to section">
+              {NAV.map((n) => (
+                <a key={n.id} href={`#${n.id}`} className={active === n.id ? "on" : ""}>{n.label}</a>
+              ))}
+            </div>
             {groups.map((g) => (
               <div key={g} className="docs-nav-group">
                 <span>{g}</span>

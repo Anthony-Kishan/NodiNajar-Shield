@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ErrorBox, Loading } from "@/components/Bits";
@@ -18,6 +19,7 @@ const SHORT: Record<string, string> = {
   water_km2: "River size", water_change_km2: "River change", rain_mm: "Recent rain", east_bank: "Bank side", river_rising_next: "River rising",
 };
 type Scen = "river_rising" | "river_not_rising";
+type FilterMode = "all" | "watch" | "red";
 interface Eval { models: Record<string, { auc: number; watch: { share: number; caught: number; losses: number }[] }>; ci: { auc_95: [number, number] } }
 
 function RiverCard({ o }: { o: OutlookFile | null }) {
@@ -30,7 +32,7 @@ function RiverCard({ o }: { o: OutlookFile | null }) {
     <div className="card tint-river">
       <div className="card-head">
         <div><h3>The river, next 30 days</h3><p className="sub">{g.name} · Copernicus GloFAS v4 · fetched {fmtDate(o.fetched_utc.slice(0, 10))}</p></div>
-        <span className="pill blue">forecast</span>
+        <span className="pill blue">MODEL FORECAST</span>
       </div>
       <div className="river-grid">
         <div style={{ textAlign: "center" }}>
@@ -38,7 +40,7 @@ function RiverCard({ o }: { o: OutlookFile | null }) {
           <div style={{ fontFamily: "var(--display)", fontSize: 24, fontWeight: 600, textTransform: "capitalize", marginTop: -4 }}>{g.today.band}</div>
           <div className="muted" style={{ fontSize: 12.5 }}>{g.trend_7d.trend} next 7 days</div>
         </div>
-        <ResponsiveContainer width="100%" height={210}>
+        <ResponsiveContainer width="100%" height={210} minWidth={0}>
           <ComposedChart data={rows} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
             <defs>
               <linearGradient id="qfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0f7c8c" stopOpacity={0.35} /><stop offset="1" stopColor="#0f7c8c" stopOpacity={0.02} /></linearGradient>
@@ -63,12 +65,14 @@ function RiverCard({ o }: { o: OutlookFile | null }) {
 }
 
 export default function Forecast() {
+  const router = useRouter();
   const { data, error } = useRiver();
   const hz = useJson<HazardFile>("hazard.json");
   const ex = useJson<ExposureFile>("exposure.json");
   const pri = useJson<PrioritiesFile>("priorities.json");
   const ol = useJson<OutlookFile>("outlook.json");
   const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState<FilterMode>("all");
   const active: Scen = "river_not_rising"; // v2 does not take the river outlook as an input; the outlook escalates alert levels
 
   const rows = useMemo(() => {
@@ -92,7 +96,8 @@ export default function Forecast() {
   const watchAll = (hz.segments ?? []).filter((x) => x.watch);
   const watchIds = new Set(watchAll.map((x) => x.id));
   const likely = rows.filter((r) => watchIds.has(r.id)).length;
-  const shown = showAll ? rows : rows.slice(0, 12);
+  const filteredRows = rows.filter((r) => (filter === "watch" ? watchIds.has(r.id) : filter === "red" ? r.level === "red" : true));
+  const shown = showAll ? filteredRows : filteredRows.slice(0, 12);
   const models = ev ? Object.entries(ev.models).sort((a, b) => b[1].auc - a[1].auc) : [];
   const pMax = Math.max(0.5, ...rows.map((r) => r.p));
 
@@ -101,11 +106,14 @@ export default function Forecast() {
       <main className="page">
         <div className="page-head">
           <div>
-            <div className="eyebrow">AI forecast · new land loss</div>
+            <div className="eyebrow">AI model forecast · new land loss</div>
             <h2>Which stretches lose land next</h2>
             <p>A statistical model, tested on stretches of bank it never saw, gives each 500 m of bank the chance of losing at least 30 m of new land in the coming weeks. It ranks the bank; the top of the list is the watch list.</p>
           </div>
-          <Link className="pill blue" href="/validation/">How it was tested →</Link>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span className="pill violet">MODEL FORECAST</span>
+            <Link className="pill blue" href="/validation/">How it was tested →</Link>
+          </div>
         </div>
 
         <section className="grid g-3">
@@ -125,13 +133,13 @@ export default function Forecast() {
         </section>
 
         <section className="card" style={{ marginTop: 18 }}>
-          <div className="card-head">
+          <div className="card-head" style={{ flexWrap: "wrap" }}>
             <div><h3>Risk along the river</h3><p className="sub">Each dot is a 500 m stretch. Colour is the chance of new land loss; size is people in the way. Hover or tap a dot.</p></div>
             <Link className="btn sm" href="/plan/">Turn this into a plan →</Link>
           </div>
           <div className="ribbon-wrap light">
             <RiverRibbon banklines={data.banklines} segs={segs.filter((s) => prob.has(s.id))} bbox={data.manifest.aoi_bbox} prob={prob} people={people}
-              onPick={(id) => (window.location.href = `/map/?seg=${id}`)} />
+              onPick={(id) => router.push(`/map/?seg=${id}`)} />
             <RibbonLegend mode="prob" />
             <div className="ribbon-hint">← swipe to see the whole river →</div>
           </div>
@@ -139,21 +147,30 @@ export default function Forecast() {
 
         <section className="grid g-3" style={{ marginTop: 18 }}>
           <div className="card span-2">
-            <div className="card-head">
-              <div><h3>Ranked by chance of new land loss</h3><p className="sub">From the last radar pass ({fmtDate(hz.from_pass, true)}). The chip shows what pushed the forecast most.</p></div>
+            <div className="card-head" style={{ flexWrap: "wrap", marginBottom: 12 }}>
+              <div><h3 style={{ marginBottom: 2 }}>Ranked by chance of new land loss</h3><p className="sub" style={{ marginBottom: 0 }}>From the last radar pass ({fmtDate(hz.from_pass, true)}). The chip shows what pushed the forecast most.</p></div>
+              <div className="chips" role="group" aria-label="Filter stretches">
+                <button type="button" className="chip" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All ({rows.length})</button>
+                <button type="button" className="chip" aria-pressed={filter === "watch"} onClick={() => setFilter("watch")}>Watch list ({likely})</button>
+                <button type="button" className="chip" aria-pressed={filter === "red"} onClick={() => setFilter("red")}>High risk ({rows.filter((r) => r.level === "red").length})</button>
+              </div>
             </div>
             <div className="prob-list">
               {shown.map((r) => (
                 <Link key={r.id} href={`/map/?seg=${r.id}`} className="prob-row">
                   <span className="prob-id"><span className={`lvl-dot ${r.level}`} />{r.id}{watchIds.has(r.id) && <span className="dim" title="watch list"> ●</span>}</span>
                   <Bar value={r.p} max={pMax} color={probColor(r.p / pMax)} />
-                  <span className="prob-pct">{pct(r.p)}</span>
+                  <span className="prob-pct num">{pct(r.p)}</span>
                   <span className="prob-driver"><span className="chip-s" title={r.driver?.label}>{r.driver ? `${r.driver.effect >= 0 ? "▲" : "▼"} ${SHORT[r.driver.feature] ?? r.driver.label}` : "–"}</span></span>
-                  <span className="prob-people people-chip"><PersonGlyph /> {r.exp ? nf(r.exp.people_in_high_zone_est) : "–"}</span>
+                  <span className="prob-people people-chip num"><PersonGlyph /> {r.exp ? nf(r.exp.people_in_high_zone_est) : "–"}</span>
                 </Link>
               ))}
             </div>
-            {rows.length > 12 && <button type="button" className="btn sm" style={{ marginTop: 12 }} onClick={() => setShowAll(!showAll)}>{showAll ? "Show top 12" : `Show all ${rows.length}`}</button>}
+            {filteredRows.length > 12 && (
+              <button type="button" className="btn sm" style={{ marginTop: 12 }} onClick={() => setShowAll(!showAll)}>
+                {showAll ? "Show top 12" : `Show all ${filteredRows.length}`}
+              </button>
+            )}
           </div>
           <div className="card">
             <h3>How good is it?</h3>

@@ -46,7 +46,7 @@ export default function Validation() {
           <span className="pill grey">Generated {fmtDate(v.generated)}</span>
         </div>
 
-        <section className="grid g-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
+        <section className="kpis-5">
           <Kpi label="Radar water vs NASA OPERA" value={v.water.dates.map((d) => d.water_f1.toFixed(2)).join(" / ")} unit="F1"
             foot={`kappa ${v.water.dates.map((d) => d.kappa.toFixed(2)).join(" / ")} on ${v.water.dates.length} cloud-free dates`} accent="#0f6f78" />
           <Kpi label="Smallest real bank change" value={nf(v.bank_noise.detectable_95_m)} unit="m"
@@ -63,7 +63,7 @@ export default function Validation() {
           <div className="card">
             <h3>1 · Are the radar water maps right?</h3>
             <p className="sub">NISAR water mask vs {v.water.reference} on the same day, cloud-free pixels only ({v.water.grid}).</p>
-            <div className="table-wrap"><table className="data" style={{ minWidth: 0 }}>
+            <div className="table-wrap"><table className="data compact-table">
               <thead><tr><th>Date</th><th>Agreement</th><th>&quot;All land&quot; baseline</th><th>Water IoU</th><th>Water F1</th><th>Kappa</th></tr></thead>
               <tbody>{v.water.dates.map((d) => (
                 <tr key={d.date}><td>{fmtDate(d.date)}</td><td className="num">{d.agreement_pct}%</td><td className="num muted">{d.all_land_baseline_pct}%</td>
@@ -78,7 +78,7 @@ export default function Validation() {
             <div className="ctrl-title">Bank-wide shift per interval (removed before modelling)</div>
             <div style={{ display: "grid", gap: 6 }}>
               {v.bank_noise.dates.slice(1).map((d, i) => (
-                <div key={d} style={{ display: "grid", gridTemplateColumns: "70px 1fr 1fr", gap: 8, alignItems: "center", fontSize: 12.5 }}>
+                <div key={d} className="noise-row">
                   <span className="muted">{fmtDate(d)}</span>
                   {(["west", "east"] as const).map((s) => (
                     <div key={s} title={`${s} bank ${cm[s][i]} m`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -86,7 +86,7 @@ export default function Validation() {
                       <span className="num" style={{ width: 52, textAlign: "right" }}>{cm[s][i] > 0 ? "+" : ""}{cm[s][i]} m</span>
                     </div>))}
                 </div>))}
-              <div style={{ display: "grid", gridTemplateColumns: "70px 1fr 1fr", gap: 8, fontSize: 11.5 }} className="dim"><span /><span>west bank</span><span>east bank</span></div>
+              <div className="noise-row dim" style={{ fontSize: 11.5 }}><span /><span>west bank</span><span>east bank</span></div>
             </div>
             <p className="note">On 17 Aug the whole west bank appeared to move {Math.abs(cm.west[3])} m toward the river and back {cm.west[4]} m on the next pass. Land does not do that; water level or the radar threshold does. After removing that shift the noise of one segment is {v.bank_noise.sigma_m} m (was {v.bank_noise.sigma_raw_m} m), so changes under {v.bank_noise.detectable_95_m} m are not called real.</p>
           </div>
@@ -137,7 +137,7 @@ export default function Validation() {
                 <div className="chips">{r.lost_new_land.map((id) => <Chip key={id} id={id} tone={r.caught.includes(id) ? "ok" : "miss"} />)}</div>
               </div>))}
             <div className="ctrl-title" style={{ marginTop: 18 }}>Against dated newspaper reports</div>
-            <div className="table-wrap"><table className="data" style={{ minWidth: 0 }}>
+            <div className="table-wrap"><table className="data compact-table">
               <thead><tr><th>Report</th><th>Stretch</th><th>Radar detected</th><th>Forecast watch list</th></tr></thead>
               <tbody>{v.news_replay.map((n) => (
                 <tr key={n.event}><td style={{ whiteSpace: "normal" }}><a href={n.url} target="_blank" rel="noreferrer">{n.source}</a>, {fmtDate(n.event_date)}<div className="dim" style={{ fontSize: 12 }}>{n.place}</div></td>
@@ -150,7 +150,7 @@ export default function Validation() {
           <div className="card">
             <h3>5 · Do the plans protect more people?</h3>
             <p className="sub">Crews placed on {fmtDate(dr.issued)} among {dr.stretches_considered} map stretches. Score: people living on stretches that then lost ≥ 30 m of new land ({nf(dr.people_on_stretches_that_lost_land)} people in total).</p>
-            <div className="table-wrap"><table className="data" style={{ minWidth: 0 }}>
+            <div className="table-wrap"><table className="data compact-table">
               <thead><tr><th>Crews</th>{strategies.map((s) => <th key={s}>{sName[s]}</th>)}</tr></thead>
               <tbody>{dr.by_crews.map((r) => {
                 const top = Math.max(...strategies.map((s) => r[s]));

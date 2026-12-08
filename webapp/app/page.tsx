@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ErrorBox, Loading } from "@/components/Bits";
+import { ErrorBox, LevelPill, Loading } from "@/components/Bits";
 import { WaterChart } from "@/components/Charts";
 import { RiverMap } from "@/components/MapClient";
 import { NasaDataCard } from "@/components/NasaData";
@@ -9,7 +9,7 @@ import { Footer } from "@/components/Shell";
 import { Bar, Dial, MapBoundary, People, RibbonLegend, Ring, RiverRibbon, probColor } from "@/components/Visuals";
 import { useRiver } from "@/lib/data";
 import { useJson } from "@/lib/extra";
-import { fmtDate, nf } from "@/lib/format";
+import { fmtDate, latStr, nf } from "@/lib/format";
 import { DEFAULT_LAYERS } from "@/lib/mapLayers";
 import { gaps } from "@/lib/schedule";
 import { pct, plan, type ExposureFile, type HazardFile, type OutlookFile, type PrioritiesFile } from "@/lib/shield";
@@ -40,6 +40,7 @@ export default function Overview() {
     : [];
   const segById = new Map(segs.map((s) => [s.id, s]));
   const g = ol?.gauges[0];
+  const picked = sel ? segById.get(sel) ?? null : null;
 
   return (
     <>
@@ -47,25 +48,46 @@ export default function Overview() {
         {/* ---------------- hero ---------------- */}
         <section className="card hero">
           <div className="eyebrow">● NISAR L-band radar · {P.length} passes · {fmtDate(first.date)} – {fmtDate(last.date, true)}</div>
-          <h2>The Jamuna is eating into <em>{moving} stretches</em> of its banks{zone !== undefined && <>. <em>{nf(zone)} people</em> live where it could reach next</>}.</h2>
-          <p className="lede">Radar sees through monsoon cloud. AI forecasts which bank goes next. Officials get a plan and an alert before the land is gone.</p>
-          <div className="hero-stats">
-            <div className="hero-stat clay"><b>{t.cells_red}</b><span>high-risk stretches</span></div>
-            <div className="hero-stat gold"><b>{nf(t.land_lost_ha, 0)} ha</b><span>land taken this monsoon</span></div>
-            <div className="hero-stat"><b>{t.max_retreat_m} m</b><span>largest bank movement</span></div>
-            <div className="hero-stat lilac"><b>{nf(t.homes_near_new_bank)}</b><span>homes near the new bank</span></div>
-            <div style={{ flex: 1 }} />
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="hero-top">
+            <div>
+              <h2>The Jamuna is eating into <em>{moving} stretches</em> of its banks{zone !== undefined && <>. <em>{nf(zone)} people</em> live where it could reach next</>}.</h2>
+              <p className="lede">Radar sees through monsoon cloud. AI forecasts which bank goes next. Officials get a plan and an alert before the land is gone.</p>
+            </div>
+            <div className="hero-actions">
               <Link className="btn primary" href="/forecast/">See the forecast →</Link>
               <Link className="btn" href="/map/">Open the map</Link>
+              <Link className="btn" href="/plan/">Response plan</Link>
             </div>
           </div>
+
+          <div className="hero-stats">
+            <div className="hero-stat clay"><b className="num">{t.cells_red}</b><span>high-risk stretches</span></div>
+            <div className="hero-stat gold"><b className="num">{nf(t.land_lost_ha, 0)} ha</b><span>land taken this monsoon</span></div>
+            <div className="hero-stat"><b className="num">{t.max_retreat_m} m</b><span>largest bank movement</span></div>
+            <div className="hero-stat lilac"><b className="num">{nf(t.homes_near_new_bank)}</b><span>homes near the new bank</span></div>
+          </div>
+
           <div className="ribbon-wrap">
             <RiverRibbon banklines={data.banklines} segs={segs} bbox={m.aoi_bbox} people={people} selected={sel}
               onPick={(id) => setSel(id === sel ? null : id)} dark />
             <RibbonLegend mode="level" dark />
             <div className="ribbon-hint" style={{ color: "#cfe" }}>← swipe to see the whole river →</div>
           </div>
+
+          {picked && (
+            <div className="sel-banner" role="status">
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <LevelPill level={picked.level} />
+                <b>{picked.id}</b>
+                <span style={{ opacity: 0.85 }}>{picked.side === "west" ? "West" : "East"} bank, {latStr(picked.centre[1])} · moved <b>{picked.retreat_m} m</b> · {nf(picked.homes_near)} homes within 200 m</span>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Link className="btn sm primary" href={`/map/?seg=${picked.id}`}>Inspect on map →</Link>
+                <Link className="btn sm" href={`/alerts/?seg=${picked.id}`}>Alert preview</Link>
+                <button type="button" className="btn sm" onClick={() => setSel(null)}>Clear</button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ---------------- three visual answers ---------------- */}
@@ -76,13 +98,13 @@ export default function Overview() {
               {top.map((p, i) => {
                 const s = segById.get(p.id);
                 return (
-                  <Link key={p.id} href={`/map/?seg=${p.id}`} className="prob-row" style={{ gridTemplateColumns: "26px 1fr 56px", background: "rgba(255,255,255,.75)" }}>
+                  <Link key={p.id} href={`/map/?seg=${p.id}`} className="prob-row-compact">
                     <span className={`rank ${p.level}`}>{i + 1}</span>
-                    <span>
+                    <span style={{ minWidth: 0 }}>
                       <b>{p.id}</b> <span className="muted" style={{ fontSize: 12.5 }}>{s?.side === "west" ? "West" : "East"} bank · {nf(p.people_in_high_zone_est)} people</span>
                       <div style={{ marginTop: 6 }}><Bar value={p.p} color={probColor(p.p)} /></div>
                     </span>
-                    <span className="prob-pct">{pct(p.p)}</span>
+                    <span className="prob-pct num">{pct(p.p)}</span>
                   </Link>
                 );
               })}
@@ -92,11 +114,11 @@ export default function Overview() {
 
           <div className="card tint-river lift" style={{ display: "flex", flexDirection: "column" }}>
             <div className="card-head"><div><h3>The river today</h3><p className="sub">{g ? `${g.name} · Copernicus GloFAS` : "Daily river forecast"}</p></div>
-              <span className="pill blue">forecast</span></div>
+              <span className="pill blue">MODEL FORECAST</span></div>
             {g ? (
-              <div style={{ display: "grid", placeItems: "center", flex: 1 }}>
+              <div style={{ display: "grid", placeItems: "center", flex: 1, padding: "6px 0" }}>
                 <Dial pct={g.today.pct} />
-                <div style={{ textAlign: "center", marginTop: -6 }}>
+                <div style={{ textAlign: "center", marginTop: -4 }}>
                   <div style={{ fontFamily: "var(--display)", fontSize: 30, fontWeight: 600, textTransform: "capitalize" }}>{g.today.band} {TREND_ICON[g.trend_7d.trend]}</div>
                   <div className="muted" style={{ fontSize: 13.5 }}>{nf(g.today.q)} m³/s · {g.trend_7d.trend} over the next 7 days{g.trend_7d.change_pct !== null && ` (${g.trend_7d.change_pct > 0 ? "+" : ""}${g.trend_7d.change_pct}%)`}</div>
                 </div>
@@ -106,12 +128,12 @@ export default function Overview() {
 
           <div className="card tint-people lift">
             <div className="card-head"><div><h3>What the AI expects</h3><p className="sub">Chance of new land loss, from the pass of {fmtDate(last.date)}</p></div><span className="pill violet">AI</span></div>
-            <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+            <div className="ai-expect-row">
               <Ring value={likely ?? 0} total={pri?.stretches.length ?? 1} color="#cf4a2f"
                 label={<><b>{likely ?? "–"}</b><span>of {pri?.stretches.length ?? "–"} on the<br />watch list</span></>} />
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0, width: "100%" }}>
                 <div className="muted" style={{ fontSize: 13 }}>Tested on unseen bank</div>
-                <div style={{ fontFamily: "var(--display)", fontSize: 26, fontWeight: 600 }}>{hz?.backtest.models[hz.model]?.auc?.toFixed(2) ?? "–"} <span className="muted" style={{ fontSize: 13, fontFamily: "var(--font)" }}>AUC</span></div>
+                <div className="num" style={{ fontFamily: "var(--display)", fontSize: 26, fontWeight: 600 }}>{hz?.backtest.models[hz.model]?.auc?.toFixed(2) ?? "–"} <span className="muted" style={{ fontSize: 13, fontFamily: "var(--font)" }}>AUC</span></div>
                 <div style={{ marginTop: 6 }}><Bar value={(hz?.backtest.models[hz.model].auc ?? 0.5) - 0.5} max={0.5} color="#7356d0" /></div>
                 <div className="dim" style={{ fontSize: 11.5, marginTop: 4 }}>coin flip ← → perfect</div>
               </div>
@@ -129,7 +151,10 @@ export default function Overview() {
         <section className="grid g-3" style={{ marginTop: 18 }}>
           <div className="card span-2" style={{ padding: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
             <div style={{ padding: "18px 22px 12px" }} className="card-head">
-              <div><h3>Satellite view</h3><p className="sub" style={{ margin: 0 }}>The bank on 18 June and today, over satellite imagery</p></div>
+              <div>
+                <h3>Satellite view {picked && <span className="pill blue" style={{ marginLeft: 6, verticalAlign: "middle" }}>{picked.id}</span>}</h3>
+                <p className="sub" style={{ margin: 0 }}>The bank on 18 June and today, over satellite imagery{picked ? ` · focused on ${picked.id}` : ""}</p>
+              </div>
               <Link className="btn sm" href={sel ? `/map/?seg=${sel}` : "/map/"}>Full map →</Link>
             </div>
             <div className="map-mini" style={{ borderRadius: 0, border: 0 }}>

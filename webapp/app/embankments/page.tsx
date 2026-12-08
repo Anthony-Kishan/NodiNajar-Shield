@@ -9,6 +9,7 @@ import type { EmbankmentSection, EmbankmentsFile } from "@/lib/shield";
 
 const COLOR = { red: "#cf4a2f", amber: "#d0901c", green: "#3b8a5f", unknown: "#9aa5a8" } as const;
 const ORDER = { red: 0, amber: 1, green: 2, unknown: 3 } as const;
+type StatusFilter = "all" | "red" | "amber" | "green";
 
 function SetbackChart({ s, dates }: { s: EmbankmentSection; dates: string[] }) {
   const pts = s.setback_m.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v != null);
@@ -43,7 +44,7 @@ function MiniMap({ sections, banks, sel, pick }: { sections: EmbankmentSection[]
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", background: "#f3f7f6", borderRadius: 14 }} role="img" aria-label="Embankment sections and the latest river bank">
       {banks.map((l, i) => <polyline key={i} fill="none" stroke="#7fb6bb" strokeWidth={1.4} points={l.map((p) => `${px(p[0])},${py(p[1])}`).join(" ")} />)}
       {sections.map((s) => (
-        <circle key={s.id} cx={px(s.centre[0])} cy={py(s.centre[1])} r={s.id === sel ? 6 : 3.4} fill={COLOR[s.status]} stroke={s.id === sel ? "#15282e" : "none"} strokeWidth={2}
+        <circle key={s.id} cx={px(s.centre[0])} cy={py(s.centre[1])} r={s.id === sel ? 6.5 : 3.6} fill={COLOR[s.status]} stroke={s.id === sel ? "#15282e" : "none"} strokeWidth={2}
           style={{ cursor: "pointer" }} onClick={() => pick(s.id)}><title>{`${s.id} · ${s.status} · ${s.setback_now_m ?? "–"} m`}</title></circle>))}
     </svg>
   );
@@ -53,14 +54,16 @@ export default function Embankments() {
   const e = useJson<EmbankmentsFile>("embankments.json");
   const { data } = useRiver();
   const [sel, setSel] = useState<string | null>(null);
+  const [filter, setFilter] = useState<StatusFilter>("all");
   const sorted = useMemo(() => [...(e?.sections ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.days_to_contact ?? 1e9) - (b.days_to_contact ?? 1e9) || (a.setback_now_m ?? 1e9) - (b.setback_now_m ?? 1e9)), [e]);
+  const visible = useMemo(() => (filter === "all" ? sorted : sorted.filter((s) => s.status === filter)), [sorted, filter]);
   const banks = useMemo(() => {
     const f = data?.banklines?.features ?? [];
     const last = Math.max(...f.map((x) => x.properties.pass), 0);
     return f.filter((x) => x.properties.pass === last).map((x) => x.geometry.coordinates as number[][]);
   }, [data]);
   if (e === null) return <Loading what="Embankment Guard" />;
-  const cur = sorted.find((s) => s.id === sel) ?? sorted[0];
+  const cur = sorted.find((s) => s.id === sel) ?? visible[0] ?? sorted[0];
 
   return (
     <>
@@ -76,7 +79,7 @@ export default function Embankments() {
 
         {e.ready ? (
           <>
-            <section className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+            <section className="grid g-4">
               <Kpi label="Red sections" value={e.counts.red ?? 0} foot={e.rules?.red} accent={COLOR.red} />
               <Kpi label="Amber sections" value={e.counts.amber ?? 0} foot={e.rules?.amber} accent={COLOR.amber} />
               <Kpi label="Green sections" value={e.counts.green ?? 0} foot={`${e.section_m} m sections`} accent={COLOR.green} />
@@ -92,7 +95,7 @@ export default function Embankments() {
                   <div className="card-head"><div><h3>{cur.id} · {cur.embankment}</h3><p className="sub">{nf(cur.from_m)}–{nf(cur.to_m)} m along the line · {cur.centre[1].toFixed(4)}° N, {cur.centre[0].toFixed(4)}° E</p></div>
                     <span className={`pill ${cur.status === "unknown" ? "grey" : cur.status}`}>{cur.status}</span></div>
                   <SetbackChart s={cur} dates={e.dates} />
-                  <div className="grid g-3" style={{ marginTop: 10 }}>
+                  <div className="emb-metrics">
                     <div><div className="ctrl-title">River now (2 passes)</div><b className="num" style={{ fontSize: 22 }}>{cur.setback_now_m == null ? "–" : `${nf(cur.setback_now_m)} m`}</b></div>
                     <div><div className="ctrl-title">Closing speed</div><b className="num" style={{ fontSize: 22 }}>{cur.closing_m_per_12d == null ? "–" : `${cur.closing_m_per_12d} m / 12 d`}</b></div>
                     <div><div className="ctrl-title">Contact in</div><b className="num" style={{ fontSize: 22 }}>{cur.days_to_contact == null ? "not closing" : `${nf(cur.days_to_contact)} days`}</b></div>
@@ -102,10 +105,19 @@ export default function Embankments() {
               </div>
             </section>
             <section className="card" style={{ marginTop: 18 }}>
-              <h3>All sections, most urgent first</h3>
+              <div className="card-head" style={{ flexWrap: "wrap", marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>All sections, most urgent first</h3>
+                <div className="chips" role="group" aria-label="Filter embankment status">
+                  {(["all", "red", "amber", "green"] as const).map((k) => (
+                    <button key={k} type="button" className="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                      {k === "all" ? `All (${sorted.length})` : `${k[0].toUpperCase()}${k.slice(1)} (${e.counts[k] ?? 0})`}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="table-wrap" style={{ maxHeight: 440, overflowY: "auto" }}><table className="data">
                 <thead><tr><th>Section</th><th>Status</th><th>River now</th><th>Closing / 12 d</th><th>Contact in</th><th>Bank in front</th><th>Homes ≤ 500 m</th>{e.settlement && <th>Settlement</th>}</tr></thead>
-                <tbody>{sorted.slice(0, 200).map((s) => (
+                <tbody>{visible.slice(0, 200).map((s) => (
                   <tr key={s.id} aria-selected={s.id === cur?.id} onClick={() => setSel(s.id)} style={{ cursor: "pointer" }}>
                     <td><b>{s.id}</b> <span className="dim">{s.embankment}</span></td><td><span className={`pill ${s.status === "unknown" ? "grey" : s.status}`}>{s.status}</span></td>
                     <td className="num">{s.setback_now_m == null ? "–" : `${nf(s.setback_now_m)} m`}</td><td className="num">{s.closing_m_per_12d ?? "–"}</td>

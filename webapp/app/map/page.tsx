@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox, LevelPill, Loading, SegmentRow } from "@/components/Bits";
 import { RetreatChart } from "@/components/Charts";
-import { IconCube, IconLayers, IconMap, IconPause, IconPlay, IconSwipe, IconX } from "@/components/Icons";
+import { IconCube, IconLayers, IconList, IconMap, IconPause, IconPlay, IconSwipe, IconX } from "@/components/Icons";
 import { CompareMap, RiverMap } from "@/components/MapClient";
 import { MapBoundary } from "@/components/Visuals";
 import type { Map as MLMap } from "maplibre-gl";
@@ -38,7 +38,9 @@ export default function MapPage() {
   const [threeD, setThreeD] = useState(false);
   const [tried, setTried] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [compare, setCompare] = useState(false);
   const [before, setBefore] = useState(0);
   const [mainMap, setMainMap] = useState<MLMap | null>(null);
@@ -64,11 +66,11 @@ export default function MapPage() {
   }, [playing, P.length]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "SELECT") return;
       if (e.key === "ArrowRight") setPass((i) => Math.min(P.length - 1, (i ?? P.length - 1) + 1));
       if (e.key === "ArrowLeft") setPass((i) => Math.max(0, (i ?? P.length - 1) - 1));
       if (e.key === " ") { e.preventDefault(); setPlaying((v) => !v); }
-      if (e.key === "Escape") setSel(null);
+      if (e.key === "Escape") { setSel(null); setLayersOpen(false); setListOpen(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -80,6 +82,14 @@ export default function MapPage() {
   const cur = P[idx];
   const maxKm2 = Math.max(...P.map((p) => p.water_km2));
   const s = segs.find((x) => x.id === sel) ?? null;
+
+  const pickStretch = (id: string | null) => {
+    setSel(id);
+    if (id) {
+      setLayersOpen(false);
+      setListOpen(false);
+    }
+  };
 
   const ticks: React.ReactElement[] = [];
   P.forEach((p, i) => {
@@ -99,11 +109,13 @@ export default function MapPage() {
     );
   });
 
+  const rightOpenOnMobile = Boolean(s) || listOpen;
+
   return (
     <main className="map-shell">
       <MapBoundary>
         <RiverMap data={data} passIndex={idx} basemap={basemap} layers={layers} radarOpacity={opacity} channel={channel} threeD={threeD && !compare}
-          selectedId={sel} onSelect={(id) => setSel(id)} onMapReady={setMainMap} />
+          selectedId={sel} onSelect={pickStretch} onMapReady={setMainMap} />
       </MapBoundary>
       {compare && mainMap && (
         <CompareMap data={data} main={mainMap} beforeIndex={Math.min(before, idx)} afterIndex={idx} basemap={basemap}
@@ -149,45 +161,69 @@ export default function MapPage() {
         )}
       </div>
 
-      <aside className={`float panel-left${panelOpen ? " open" : ""}`} aria-label="Map layers">
-        <button type="button" className="sheet-toggle" onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen}>
-          <IconLayers /> {panelOpen ? "Hide layers" : "Layers and basemap"}
+      {/* Mobile / tablet floating sheet launchers */}
+      <div className="map-mobile-bar">
+        <button type="button" className="btn sm" onClick={() => { setListOpen(false); setSel(null); setLayersOpen(true); }}>
+          <IconLayers /> Layers
         </button>
-        <div className="ctrl-title">Basemap</div>
-        <div className="chips">
-          {BASEMAPS.map((b) => (
-            <button key={b.id} type="button" className="chip" aria-pressed={basemap === b.id} title={b.note} onClick={() => setBasemap(b.id)}>{b.name}{b.id === "nasa" && <span className="nasa-tag">NASA</span>}</button>
-          ))}
+        <button type="button" className="btn sm" onClick={() => { setLayersOpen(false); setSel(null); setListOpen(true); }}>
+          <IconList /> Priorities ({segs.length})
+        </button>
+      </div>
+
+      <aside className={`float panel-left${layersOpen ? " open" : ""}${desktopCollapsed ? " desktop-collapsed" : ""}`} aria-label="Map layers">
+        <div className="sheet-close-bar">
+          <strong>Layers & basemap</strong>
+          <button type="button" className="btn sm ghost" onClick={() => setLayersOpen(false)} aria-label="Close layers"><IconX /></button>
         </div>
-        <div className="ctrl-title">Layers</div>
-        {LAYER_LABELS.map(([k, label, col]) => (
-          <label key={k} className="toggle">
-            <span><i className="swatch" style={{ background: col }} />{label}{FROM_NISAR.has(k) && <span className="nasa-tag" title="Computed from NASA-ISRO NISAR L2 GCOV">NASA</span>}</span>
-            <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
-          </label>
-        ))}
-        {P.some((p) => p.radar_hv) && <>
-          <div className="ctrl-title">Radar channel</div>
-          <div className="chips">
-            <button type="button" className="chip" aria-pressed={channel === "HH"} onClick={() => setChannel("HH")} title="HH: water is dark, land is bright">HH<span className="nasa-tag">NASA</span></button>
-            <button type="button" className="chip" aria-pressed={channel === "HV"} onClick={() => setChannel("HV")} title="HV: brighter where radar scatters inside crops and grass">HV<span className="nasa-tag">NASA</span></button>
-          </div>
-          <p className="note" style={{ marginTop: 6 }}>HH shows water against land. HV lights up vegetation, such as crops and grass on the chars.{channel === "HV" && !P[idx].radar_hv ? " HV is not exported for this pass; showing HH." : ""}</p>
-        </>}
-        <div className="ctrl-title">Radar opacity</div>
-        <input type="range" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} aria-label="Radar opacity" />
-        <div className="ctrl-title">Legend</div>
-        <div style={{ display: "grid", gap: 4, fontSize: 12.5 }} className="muted">
-          <span><i className="swatch" style={{ background: "#e5533d", borderRadius: "50%" }} />High risk: moved ≥ 100 m, homes within 200 m</span>
-          <span><i className="swatch" style={{ background: "#e9a93b", borderRadius: "50%" }} />Watch: moved ≥ 30 m</span>
-          <span><i className="swatch" style={{ background: "#f6d365", borderRadius: "50%" }} />Home within 200 m of the new bank</span>
+
+        <div className="panel-left-bar panel-left-desktop-toggle">
+          {!desktopCollapsed && <span className="ctrl-title" style={{ margin: 0 }}>Basemap & layers</span>}
+          <button type="button" className="btn sm ghost" onClick={() => setDesktopCollapsed((v) => !v)}
+            aria-expanded={!desktopCollapsed} title={desktopCollapsed ? "Expand layers panel" : "Collapse layers panel"}>
+            <IconLayers /> {desktopCollapsed ? "Layers" : "Hide"}
+          </button>
         </div>
-        <p className="note">Radar: dark is water, bright is land. Keys: ← → step passes, space plays.</p>
-        <p className="note">Map imagery: {basemap === "nasa" ? "NASA GIBS VIIRS, same day" : "see attribution"} · Radar: NASA-ISRO NISAR L2 GCOV (provisional)</p>
+
+        {!desktopCollapsed && (
+          <>
+            <div className="ctrl-title">Basemap</div>
+            <div className="chips">
+              {BASEMAPS.map((b) => (
+                <button key={b.id} type="button" className="chip" aria-pressed={basemap === b.id} title={b.note} onClick={() => setBasemap(b.id)}>{b.name}{b.id === "nasa" && <span className="nasa-tag">NASA</span>}</button>
+              ))}
+            </div>
+            <div className="ctrl-title">Layers</div>
+            {LAYER_LABELS.map(([k, label, col]) => (
+              <label key={k} className="toggle">
+                <span><i className="swatch" style={{ background: col }} />{label}{FROM_NISAR.has(k) && <span className="nasa-tag" title="Computed from NASA-ISRO NISAR L2 GCOV">NASA</span>}</span>
+                <input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} />
+              </label>
+            ))}
+            {P.some((p) => p.radar_hv) && <>
+              <div className="ctrl-title">Radar channel</div>
+              <div className="chips">
+                <button type="button" className="chip" aria-pressed={channel === "HH"} onClick={() => setChannel("HH")} title="HH: water is dark, land is bright">HH<span className="nasa-tag">NASA</span></button>
+                <button type="button" className="chip" aria-pressed={channel === "HV"} onClick={() => setChannel("HV")} title="HV: brighter where radar scatters inside crops and grass">HV<span className="nasa-tag">NASA</span></button>
+              </div>
+              <p className="note" style={{ marginTop: 6 }}>HH shows water against land. HV lights up vegetation, such as crops and grass on the chars.{channel === "HV" && !P[idx].radar_hv ? " HV is not exported for this pass; showing HH." : ""}</p>
+            </>}
+            <div className="ctrl-title">Radar opacity</div>
+            <input type="range" min={0} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} aria-label="Radar opacity" />
+            <div className="ctrl-title">Legend</div>
+            <div style={{ display: "grid", gap: 4, fontSize: 12.5 }} className="muted">
+              <span><i className="swatch" style={{ background: "#e5533d", borderRadius: "50%" }} />High risk: moved ≥ 100 m, homes within 200 m</span>
+              <span><i className="swatch" style={{ background: "#e9a93b", borderRadius: "50%" }} />Watch: moved ≥ 30 m</span>
+              <span><i className="swatch" style={{ background: "#f6d365", borderRadius: "50%" }} />Home within 200 m of the new bank</span>
+            </div>
+            <p className="note">Radar: dark is water, bright is land. Keys: ← → step passes, space plays.</p>
+            <p className="note">Map imagery: {basemap === "nasa" ? "NASA GIBS VIIRS, same day" : "see attribution"} · Radar: NASA-ISRO NISAR L2 GCOV (provisional)</p>
+          </>
+        )}
       </aside>
 
       {s ? (
-        <aside className="float panel-right" aria-label="Selected bank stretch">
+        <aside className={`float panel-right${rightOpenOnMobile ? " open" : ""}`} aria-label="Selected bank stretch">
           <div className="card-head">
             <div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}><LevelPill level={s.level} /><span className="dim">#{s.rank} · {s.id}</span></div>
@@ -218,13 +254,18 @@ export default function MapPage() {
           })()}
           <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
             <Link className="btn sm primary" href={`/alerts/?seg=${s.id}`}>Alert for this stretch</Link>
+            <Link className="btn sm" href="/forecast/">Forecast</Link>
           </div>
         </aside>
       ) : (
-        <aside className="float panel-right hide-sm" aria-label="Priority list" style={{ display: undefined }}>
-          <h3 style={{ margin: "0 0 4px" }}>Where to act first</h3>
+        <aside className={`float panel-right${rightOpenOnMobile ? " open" : ""}`} aria-label="Priority list">
+          <div className="sheet-close-bar">
+            <strong>Where to act first</strong>
+            <button type="button" className="btn sm ghost" onClick={() => setListOpen(false)} aria-label="Close list"><IconX /></button>
+          </div>
+          <h3 className="hide-sm" style={{ margin: "0 0 4px" }}>Where to act first</h3>
           <p className="sub muted" style={{ fontSize: 13, margin: "0 0 10px" }}>Click a stretch, or one on the map</p>
-          <ul className="list">{segs.slice(0, 8).map((x) => <li key={x.id}><SegmentRow s={x} onClick={() => setSel(x.id)} /></li>)}</ul>
+          <ul className="list">{segs.slice(0, 8).map((x) => <li key={x.id}><SegmentRow s={x} onClick={() => pickStretch(x.id)} /></li>)}</ul>
         </aside>
       )}
 

@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { IconReset } from "@/components/Icons";
 import { Footer } from "@/components/Shell";
 
 interface Turn {
@@ -66,12 +67,27 @@ export default function Assistant() {
         </div>
         <div className="grid g-3">
           <div className="card chat span-2">
+            <div className="chat-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 700 }}>
+                <span className="pulse-dot" /> Grounded tool assistant
+              </div>
+              {turns.length > 0 && (
+                <button type="button" className="btn sm ghost" onClick={() => setTurns([])} disabled={busy}>
+                  <IconReset /> Clear chat
+                </button>
+              )}
+            </div>
             <div className="chat-log">
               {turns.length === 0 && (
-                <div style={{ margin: "auto", textAlign: "center", maxWidth: 420, padding: "30px 0" }}>
-                  <div style={{ fontSize: 44 }}>🌊</div>
-                  <h3 style={{ fontSize: 24, margin: "6px 0" }}>What do you want to know about the river?</h3>
-                  <p className="muted">Try a question on the right, or ask about any stretch ID like C011.</p>
+                <div style={{ margin: "auto", textAlign: "center", maxWidth: 460, padding: "20px 0" }}>
+                  <div style={{ fontSize: 40 }}>🌊</div>
+                  <h3 style={{ fontSize: 23, margin: "6px 0" }}>What do you want to know about the river?</h3>
+                  <p className="muted" style={{ margin: 0 }}>Ask in Bangla or English about any stretch ID like C011, the river outlook, or response plans.</p>
+                  <div className="chat-empty-chips">
+                    {EXAMPLES.slice(0, 4).map((e) => (
+                      <button key={e.q} type="button" onClick={() => ask(e.q)} disabled={busy}>{e.icon} {e.q}</button>
+                    ))}
+                  </div>
                 </div>
               )}
               {turns.map((t, i) => (
@@ -108,7 +124,7 @@ export default function Assistant() {
             <div className="card tint-river">
               <h3>Use it in your own AI app</h3>
               <p className="muted" style={{ fontSize: 13.5 }}>The same 9 tools run as an MCP server for Claude Desktop or any MCP client.</p>
-              <pre style={{ fontSize: 11.5, whiteSpace: "pre-wrap", background: "#fff", padding: 12, borderRadius: 12, border: "1px solid var(--line)", margin: 0 }}>{`"nodinajar": {
+              <pre style={{ fontSize: 11.5, whiteSpace: "pre-wrap", background: "#fff", padding: 12, borderRadius: 12, border: "1px solid var(--line)", margin: 0, overflowX: "auto" }}>{`"nodinajar": {
   "command": "python",
   "args": ["-m", "mcp_server.server"],
   "cwd": "/path/to/NodiNajar-Shield"

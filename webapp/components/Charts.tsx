@@ -17,7 +17,7 @@ const axis = { stroke: C.axis, tick: { fill: C.axis, fontSize: 11.5 }, tickLine:
 export function WaterChart({ passes, gaps, selected, height = 230 }: { passes: Pass[]; gaps: { from: string; to: string }[]; selected?: number; height?: number }) {
   const rows = passes.map((p) => ({ t: parseDate(p.date).getTime(), km2: p.water_km2, date: p.date }));
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <AreaChart data={rows} margin={{ top: 10, right: 12, left: -6, bottom: 0 }}>
         <defs>
           <linearGradient id="wfill" x1="0" y1="0" x2="0" y2="1">
@@ -46,12 +46,12 @@ export function WaterChart({ passes, gaps, selected, height = 230 }: { passes: P
 export function RetreatChart({ dates, history, level, height = 200 }: { dates: string[]; history: (number | null)[]; level: Level; height?: number }) {
   const rows = dates.map((d, i) => ({ t: parseDate(d).getTime(), m: history[i] }));
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={rows} margin={{ top: 10, right: 12, left: -10, bottom: 0 }}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
+      <LineChart data={rows} margin={{ top: 10, right: 12, left: 2, bottom: 0 }}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 4" vertical={false} />
         <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} {...axis} tickFormatter={(t) => fmtDate(new Date(t))}
           ticks={[rows[0].t, rows[Math.floor(rows.length / 2)].t, rows[rows.length - 1].t]} />
-        <YAxis {...axis} width={46} unit=" m" />
+        <YAxis {...axis} width={50} unit=" m" />
         <ReferenceLine y={0} stroke="#d9cfbd" />
         <Tooltip {...tip} labelFormatter={(t) => fmtDate(new Date(Number(t)), true)}
           formatter={((v: number | null) => [v === null ? "bank not measured" : `${v} m`, "Bank moved"]) as never} />
@@ -66,7 +66,7 @@ export function RetreatChart({ dates, history, level, height = 200 }: { dates: s
 export function RiverProfile({ segs, onPick, height = 260 }: { segs: SegmentProps[]; onPick?: (id: string) => void; height?: number }) {
   const rows = segs.map((s) => ({ lat: s.centre[1], m: s.retreat_m, homes: Math.max(1, s.homes_near), id: s.id, level: s.level, side: s.side }));
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <ScatterChart margin={{ top: 10, right: 16, left: -6, bottom: 0 }}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 4" />
         <XAxis dataKey="lat" type="number" domain={["dataMin - 0.02", "dataMax + 0.02"]} {...axis} tickFormatter={(v) => `${v.toFixed(2)}°N`} name="Latitude" />
@@ -91,7 +91,7 @@ export function LevelBars({ segs, height = 200 }: { segs: SegmentProps[]; height
     amber: segs.filter((s) => s.side === side && s.level === "amber").length,
   }));
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, left: 10, bottom: 0 }} barSize={22}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 4" horizontal={false} />
         <XAxis type="number" {...axis} allowDecimals={false} />
@@ -111,7 +111,7 @@ export function ForecastCheckChart({ rows, height = 300 }: { rows: { id: string;
   const vals = rows.flatMap((r) => [r.measured, r.expected]);
   const lo = Math.floor(Math.min(0, ...vals) / 50) * 50, hi = Math.ceil(Math.max(...vals) / 50) * 50 + 50;
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <ScatterChart margin={{ top: 10, right: 16, left: -6, bottom: 6 }}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 4" />
         <XAxis dataKey="measured" type="number" domain={[lo, hi]} allowDataOverflow {...axis} unit=" m" name="Measured"
@@ -142,7 +142,7 @@ export function ForecastCheckChart({ rows, height = 300 }: { rows: { id: string;
 export function RainChart({ daily, passDates, height = 220 }: { daily: { date: string; mm: number }[]; passDates: string[]; height?: number }) {
   const rows = daily.map((d) => ({ t: parseDate(d.date).getTime(), mm: d.mm }));
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <BarChart data={rows} margin={{ top: 10, right: 12, left: -6, bottom: 0 }} barCategoryGap={1}>
         <CartesianGrid stroke={C.grid} strokeDasharray="3 4" vertical={false} />
         <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} {...axis}

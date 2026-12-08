@@ -56,8 +56,8 @@ export default function Methods() {
         <div className="card" style={{ marginTop: 16 }}>
           <h3>Settings of this run</h3>
           <div className="table-wrap" style={{ marginTop: 10 }}>
-            <table className="data" style={{ minWidth: 0 }}><tbody>
-              {rows.map(([k, v]) => <tr key={k}><td className="muted" style={{ textTransform: "capitalize", width: 190, verticalAlign: "top" }}>{k}</td><td style={{ whiteSpace: "normal" }}>{v}</td></tr>)}
+            <table className="data compact-table"><tbody>
+              {rows.map(([k, v]) => <tr key={k}><td className="muted" style={{ textTransform: "capitalize", verticalAlign: "top", whiteSpace: "normal", minWidth: 110 }}>{k}</td><td style={{ whiteSpace: "normal" }}>{v}</td></tr>)}
             </tbody></table>
           </div>
         </div>
