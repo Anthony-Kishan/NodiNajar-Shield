@@ -124,6 +124,11 @@ export default function Embankments() {
           </section>
         )}
 
+        <section className="card" style={{ marginTop: 18 }}>
+          <h3>What this can and cannot warn about yet</h3>
+          <p className="muted" style={{ margin: "6px 0 0" }}>The 2026 embankment collapses reported near our box (Chauhali town protection at Khas Kaulia, Ratankandi in Sirajganj Sadar, Old Meghai in Kazipur) are on revetments built at the water&apos;s edge. There the river is always next to the structure, so &quot;how close is the river&quot; marks them red but cannot say when they will fail. Engine A is the right test for embankments set back from the river; for revetments the test is settlement and toe scour, which Engine B measures from NISAR interferometry once the interferogram stack is processed. Only 3 embankment lines (about 8 km) are mapped in OpenStreetMap here; mapping the rest with BWDB is the next step.</p>
+        </section>
+
         <section className="grid g-2" style={{ marginTop: 18 }}>
           <div className="card">
             <h3>Engine A · River closing in <span className={`pill ${e.ready ? "green" : "blue"}`} style={{ marginLeft: 6 }}>{e.ready ? "running" : "built, tested"}</span></h3>
