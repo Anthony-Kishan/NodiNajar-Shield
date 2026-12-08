@@ -7,7 +7,7 @@ import { DataProvider } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "NodiNajar · Riverbank early warning",
-  description: "NISAR radar sees the Jamuna's banks through monsoon cloud. NodiNajar measures where the bank moves, forecasts the next stretches with a back-tested ML model and a daily river outlook, counts the people in the way and plans where crews protect the most lives.",
+  description: "NISAR radar sees the Jamuna's banks through monsoon cloud. NodiNajar measures where the bank moves, ranks the stretches that lose land next with a model tested on bank it never saw and a daily river outlook, counts the people in the way and plans where crews protect the most lives.",
   icons: { icon: "/favicon.svg" },
 };
 const display = Fraunces({ subsets: ["latin"], variable: "--font-display", display: "swap", axes: ["opsz", "SOFT"] });

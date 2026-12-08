@@ -35,7 +35,7 @@ export const PITCH: Slide[] = [
   ] },
   { id: "solution", title: "Solution", body: [
     "NodiNajar measures every 500 m of bank from NASA-ISRO NISAR L-band radar, which sees through cloud, every 12 days.",
-    "A back-tested ML model forecasts which stretches move next; a daily river forecast escalates them when the river is about to rise.",
+    "A statistical model, tested on 5 km stretches of bank it never saw, ranks which 500 m lose new land next; a daily river forecast escalates alerts when the river is about to rise.",
     "It counts the homes and people in the way, plans where crews and shelter places protect the most people, and drafts Bangla/English alerts from fixed templates.",
   ] },
   { id: "why-now", title: "Why now", body: [
@@ -56,7 +56,7 @@ export const PITCH: Slide[] = [
   ] },
   { id: "traction", title: "Traction", body: [
     "Working product on 8 NISAR passes (June to September 2026), live on Vercel, open source.",
-    "Back-tested against four alternative models and against dated newspaper reports (live numbers below).",
+    "Tested on bank it never saw, against simple rules and a 10-signal challenger, and replayed on the 2026 season and the newspaper record (Evidence page, live numbers below).",
   ] },
   { id: "competition", title: "Competition", body: [
     "Flood forecasts (FFWC, Google Flood Hub) say when water rises, not which bank goes next.",
@@ -79,7 +79,7 @@ export const PITCH: Slide[] = [
 export const PRODUCT = {
   what: "A riverbank early-warning system: radar measurement, ML forecast, exposure count, response planner, Bangla alerts and an AI assistant over the same data.",
   users: ["Union parishad and upazila disaster committees", "Bangladesh Water Development Board field engineers", "NGOs running anticipatory action", "Journalists and researchers"],
-  useCases: ["Which 500 m stretches are likely to move before the next radar pass?", "How many homes and people are in the way?", "With 5 crews and 500 shelter places, where do we act first?", "Send the fixed Bangla alert for one stretch", "Ask in Bangla why a stretch is rated high"],
+  useCases: ["Which 500 m stretches are most likely to lose new land next?", "How many homes and people are in the way?", "With 5 crews and 500 shelter places, where do we act first?", "Send the fixed Bangla alert for one stretch", "Ask in Bangla why a stretch is rated high"],
 };
 
 export type Status = "live" | "beta" | "next" | "planned";
@@ -88,7 +88,7 @@ export interface Feature { name: string; page?: string; status: Status; data?: s
 export const FEATURES: Feature[] = [
   { name: "Radar bank-line measurement", page: "/passes/", status: "live", data: "manifest.json", note: "8 NISAR passes, every 500 m stretch" },
   { name: "Map: 2D, 3D, before/after", page: "/map/", status: "live", data: "segments.geojson", note: "MapLibre + deck.gl" },
-  { name: "ML erosion-hazard forecast", page: "/forecast/", status: "live", data: "hazard.json", note: "Gradient-boosted trees, back-tested" },
+  { name: "ML erosion-hazard forecast", page: "/forecast/", status: "live", data: "hazard.json", note: "Logistic model chosen by spatial cross-validation; boosted trees as challenger" },
   { name: "Daily river outlook", page: "/forecast/", status: "live", data: "outlook.json", note: "Copernicus GloFAS + NOAA GFS" },
   { name: "People and places exposed", page: "/plan/", status: "live", data: "exposure.json", note: "Overture buildings × census household size" },
   { name: "Response planner", page: "/plan/", status: "live", data: "priorities.json", note: "Crews and shelter places, greedy optimiser" },

@@ -147,7 +147,7 @@ export default function Proof() {
           <p className="sub">{events.length} erosion reports from this monsoon in the box ({fmtDate(S.season[0])} to {fmtDate(S.season[1])}, plus 12 days). We replay the season pass by pass and ask whether a nearby stretch was flagged before the reported date. Rule: {S.rule}.</p>
           <div className="grid g-4" style={{ marginBottom: 14 }}>
             <Kpi label="On a watched bank" value={S.summary.on_bank} foot={`${c.warned} warned before · ${c.late} flagged after · ${c.missed} missed`} accent="var(--monsoon)" />
-            <Kpi label="Warning lead time" value={S.summary.median_lead_days ?? "–"} unit="days" foot={`from the radar pass; ${cl.median_lead_days ?? "–"} days if processing takes ${S.latency_days} days`} accent="var(--ok)" />
+            <Kpi label="Radar detection ahead of the news" value={S.summary.median_lead_days ?? "–"} unit="days" foot={`from the radar pass; ${cl.median_lead_days ?? "–"} days if processing takes ${S.latency_days} days`} accent="var(--ok)" />
             <Kpi label="On char islands or unwatched banks" value={c.off_bank} foot="version 1 watches the outer banks only" accent="var(--watch)" />
             <Kpi label="Place not pinned yet" value={c.unscorable} foot="reports naming only a union; the team is pinning them" />
           </div>

@@ -32,7 +32,8 @@ export default function Overview() {
   const first = P[0], last = P[P.length - 1];
   const moving = t.cells_red + t.cells_amber;
   const zone = ex?.totals.people_in_high_zone_est;
-  const likely = pri ? pri.stretches.filter((s) => s.p >= 0.5).length : null;
+  const watchIds = new Set((hz?.segments ?? []).filter((s) => s.watch).map((s) => s.id));
+  const likely = pri && hz ? pri.stretches.filter((s) => watchIds.has(s.id)).length : null;
   const plan5 = pri ? plan(pri.stretches, 5, 500) : null;
   const top = pri
     ? [...pri.stretches].sort((a, b) => Number(b.priority === "act now") - Number(a.priority === "act now") || b.p * (b.people_in_high_zone_est || 1) - a.p * (a.people_in_high_zone_est || 1)).slice(0, 5)
@@ -104,13 +105,13 @@ export default function Overview() {
           </div>
 
           <div className="card tint-people lift">
-            <div className="card-head"><div><h3>What the AI expects</h3><p className="sub">Next radar pass, after {fmtDate(last.date)}</p></div><span className="pill violet">AI</span></div>
+            <div className="card-head"><div><h3>What the AI expects</h3><p className="sub">Chance of new land loss, from the pass of {fmtDate(last.date)}</p></div><span className="pill violet">AI</span></div>
             <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
               <Ring value={likely ?? 0} total={pri?.stretches.length ?? 1} color="#cf4a2f"
-                label={<><b>{likely ?? "–"}</b><span>of {pri?.stretches.length ?? "–"} likely<br />to move</span></>} />
+                label={<><b>{likely ?? "–"}</b><span>of {pri?.stretches.length ?? "–"} on the<br />watch list</span></>} />
               <div style={{ flex: 1 }}>
-                <div className="muted" style={{ fontSize: 13 }}>Back-test score</div>
-                <div style={{ fontFamily: "var(--display)", fontSize: 26, fontWeight: 600 }}>{hz ? hz.backtest.models[hz.model].auc : "–"} <span className="muted" style={{ fontSize: 13, fontFamily: "var(--font)" }}>AUC</span></div>
+                <div className="muted" style={{ fontSize: 13 }}>Tested on unseen bank</div>
+                <div style={{ fontFamily: "var(--display)", fontSize: 26, fontWeight: 600 }}>{hz?.backtest.models[hz.model]?.auc?.toFixed(2) ?? "–"} <span className="muted" style={{ fontSize: 13, fontFamily: "var(--font)" }}>AUC</span></div>
                 <div style={{ marginTop: 6 }}><Bar value={(hz?.backtest.models[hz.model].auc ?? 0.5) - 0.5} max={0.5} color="#7356d0" /></div>
                 <div className="dim" style={{ fontSize: 11.5, marginTop: 4 }}>coin flip ← → perfect</div>
               </div>

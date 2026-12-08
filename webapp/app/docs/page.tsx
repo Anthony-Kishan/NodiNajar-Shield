@@ -210,8 +210,8 @@ export default function Docs() {
 
   const kpis = [
     { k: "People in the 36-day forecast zone", v: exposure ? nf(exposure.totals.people_in_high_zone_est) : "…", tone: "home" },
-    { k: "Forecast skill (Brier, lower is better)", v: best && base && best.brier != null && base.brier != null ? `${best.brier.toFixed(3)} vs ${base.brier.toFixed(3)}` : "…", tone: "river" },
-    { k: "Early warning before news reports", v: score ? `${score.summary.median_lead_days} days` : "…", tone: "ok" },
+    { k: "Forecast tested on unseen bank (AUC)", v: best ? `${best.auc.toFixed(2)}` : "…", tone: "river" },
+    { k: "Radar saw the loss before the news report (1 case)", v: score ? `${score.summary.median_lead_days} days` : "…", tone: "ok" },
     { k: "NISAR passes processed", v: manifest ? String(manifest.passes.length) : "…", tone: "watch" },
   ];
 
@@ -265,7 +265,7 @@ export default function Docs() {
           <div>
             <span className="badge">DOCS · PITCH · LIVE SYSTEM</span>
             <h1>NodiNajar <span className="bn">নদীনজর</span></h1>
-            <p>Radar that sees through monsoon cloud, a back-tested ML forecast and a response planner that tell Jamuna communities which 500 m of riverbank goes next, who lives there, and where a few crews protect the most people.</p>
+            <p>Radar that sees through monsoon cloud, a forecast tested on bank it never saw and a response planner that tell Jamuna communities which 500 m of riverbank goes next, who lives there, and where a few crews protect the most people.</p>
             <div className="docs-actions">
               <a className="docs-btn primary" href="/">Open the app</a>
               <a className="docs-btn" href={`https://github.com/${REPO}`} target="_blank" rel="noreferrer">GitHub</a>
@@ -471,7 +471,7 @@ export default function Docs() {
                 <div className="docs-kpi tone-ok"><b>{planPeople !== null ? nf(planPeople) : "…"}</b><span>expected people protected by the default plan ({prio ? `${prio.default_plan.crews} crews, ${prio.default_plan.shelter} shelter places` : "…"})</span></div>
                 <div className="docs-kpi tone-erosion"><b>{manifest ? `${nf(manifest.totals.land_lost_ha, 1)} ha` : "…"}</b><span>land lost this season (confirmed on two passes)</span></div>
                 <div className="docs-kpi tone-watch"><b>{manifest ? `${manifest.totals.cells_red} red · ${manifest.totals.cells_amber} amber` : "…"}</b><span>stretches at risk</span></div>
-                <div className="docs-kpi tone-river"><b>{score ? `${score.summary.median_lead_days} days` : "…"}</b><span>median lead before newspaper reports ({score ? `${score.summary.counts.warned ?? 0} warned, ${score.summary.counts.late ?? 0} late` : "…"})</span></div>
+                <div className="docs-kpi tone-river"><b>{score ? `${score.summary.median_lead_days} days` : "…"}</b><span>radar detection ahead of the newspaper report ({score ? `${score.summary.counts.warned ?? 0} warned, ${score.summary.counts.late ?? 0} late` : "…"})</span></div>
                 <div className="docs-kpi tone-river"><b>12 days</b><span>radar cycle, plus a daily river outlook</span></div>
               </div>
               <p className="docs-note">Usage analytics are not collected: the app has no tracking or accounts.</p>

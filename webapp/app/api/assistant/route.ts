@@ -28,6 +28,7 @@ Rules:
 - Name stretch IDs (like C011). Say "forecast" for predictions and "provisional" for radar measurements.
 - Alerts: only use alert_for, which returns the official fixed template. Never write alert text yourself.
 - If the data cannot answer, say so and say which tool or dataset would be needed.
+- Write plain text: no LaTeX or math markup (write ">= 30 m", not $\\ge$).
 - Answer in the user's language (Bangla or English). Keep answers short: a few sentences or a short list.`;
 
 type Json = Record<string, unknown>;
@@ -45,7 +46,7 @@ const TOOLS = [
   { name: "list_stretches", description: "Bank stretches ranked by priority (red first, then by movement). Optional level filter.", input_schema: { type: "object", properties: { level: { type: "string", enum: ["red", "amber"] }, limit: { type: "integer", minimum: 1, maximum: 50 } } } },
   { name: "get_stretch", description: "Everything about one 500 m stretch: measured movement by pass, ML hazard probability and drivers, exposure, priority.", input_schema: { type: "object", properties: { stretch_id: { type: "string" } }, required: ["stretch_id"] } },
   { name: "river_outlook", description: "Jamuna discharge today vs past years, 7-day trend and forecast peak (Copernicus GloFAS), basin rain (NOAA GFS).", input_schema: { type: "object", properties: {} } },
-  { name: "model_report", description: "How the ML hazard model was back-tested and how it compares with baselines.", input_schema: { type: "object", properties: {} } },
+  { name: "model_report", description: "How the hazard model was tested (spatial cross-validation on unseen bank) and how it compares with simple rules.", input_schema: { type: "object", properties: {} } },
   { name: "plan_response", description: "Allocate geobag crews (one stretch each, about Tk 5 crore per 500 m stretch) and shelter places to protect the most people.", input_schema: { type: "object", properties: { crews: { type: "integer", minimum: 0, maximum: 50 }, shelter: { type: "integer", minimum: 0, maximum: 20000 }, budget_crore: { type: "number", minimum: 0 } } } },
   { name: "alert_for", description: "The official fixed-template alert for a stretch (Bangla 'bn' or English 'en') and its recipients.", input_schema: { type: "object", properties: { stretch_id: { type: "string" }, lang: { type: "string", enum: ["bn", "en"] } }, required: ["stretch_id"] } },
   { name: "search_knowledge", description: "Search the methods, model card, coverage notes and 2026 newspaper erosion reports. Returns cited text chunks.", input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
