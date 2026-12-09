@@ -7,6 +7,14 @@
 export const REPO = "Anthony-Kishan/NodiNajar-Shield";
 export const ORIGINAL_REPO = "https://github.com/Anthony-Kishan/NodiNajar";
 
+/** Recognition of the earlier version (verifiable on the official page). */
+export const RECOGNITION = {
+  title: "Global Nominee, NASA Space Apps Challenge 2026",
+  detail: "The earlier version of NodiNajar (Team AlphaMatrix, Dhaka local event, challenge \"Dancing with the SARs\") was selected by the local judges for Global Judging.",
+  url: "https://www.spaceappschallenge.org/2026/find-a-team/alphamatrix/",
+  listUrl: "https://www.spaceappschallenge.org/2026/awards/global-nominees/",
+};
+
 export interface Member { name: string; role: string; email: string; photo?: string }
 
 /**
@@ -56,6 +64,7 @@ export const PITCH: Slide[] = [
   ] },
   { id: "traction", title: "Traction", body: [
     "Working product on 8 NISAR passes (June to September 2026), live on Vercel, open source.",
+    "The earlier version was selected as a Global Nominee at NASA Space Apps Challenge 2026 (Dhaka).",
     "Tested on bank it never saw, against simple rules and a 10-signal challenger, and replayed on the 2026 season and the newspaper record (Evidence page, live numbers below).",
   ] },
   { id: "competition", title: "Competition", body: [

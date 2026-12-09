@@ -15,6 +15,14 @@ export default function Alerts() {
   const [speaking, setSpeaking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [voiceMsg, setVoiceMsg] = useState("");
+  const [live, setLive] = useState<{ telegram: boolean; sms: boolean; smsRecipients: number; channelUrl: string | null } | null>(null);
+  const [token, setToken] = useState("");
+  const [sending, setSending] = useState<string | null>(null);
+  const [sendMsg, setSendMsg] = useState<{ ok: boolean; text: string; link?: string | null } | null>(null);
+  useEffect(() => {
+    fetch("/api/alerts/send/").then((r) => r.json()).then(setLive).catch(() => setLive(null));
+    try { setToken(sessionStorage.getItem("nn-alert-token") ?? ""); } catch { /* storage unavailable */ }
+  }, []);
   useEffect(() => { const q = new URLSearchParams(window.location.search).get("seg"); if (q) setSel(q); }, []);
   const segs = useMemo(() => data?.segments.features.map((f) => f.properties) ?? [], [data]);
   useEffect(() => {
@@ -42,6 +50,19 @@ export default function Alerts() {
     speechSynthesis.cancel(); speechSynthesis.speak(u); setSpeaking(true);
   }
 
+  async function sendLive(channel: "telegram" | "sms") {
+    setSending(channel); setSendMsg(null);
+    try { sessionStorage.setItem("nn-alert-token", token); } catch { /* storage unavailable */ }
+    try {
+      const r = await fetch("/api/alerts/send/", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: s.id, lang, channel, token }) });
+      const j = await r.json();
+      if (!r.ok) setSendMsg({ ok: false, text: j.error ?? "Sending failed." });
+      else setSendMsg({ ok: true, text: channel === "telegram" ? "Sent to the Telegram alert channel." : `SMS sent to ${j.delivered} of ${j.recipients} team phones.`, link: j.link });
+    } catch { setSendMsg({ ok: false, text: "Could not reach the server." }); }
+    setSending(null);
+  }
+
   async function copySms() {
     try {
       await navigator.clipboard.writeText(text);
@@ -59,9 +80,9 @@ export default function Alerts() {
           <div>
             <div className="eyebrow">Bangla & English warnings</div>
             <h2>Alerts</h2>
-            <p>When a stretch turns red, the families within 200 m get an SMS and a voice call in Bangla, and officials get the priority list. The text is a fixed template filled with measured numbers. No AI writes alerts.</p>
+            <p>When a stretch turns red, the families within 200 m would get an SMS and a voice call in Bangla, and officials the priority list. The text is a fixed template filled with measured numbers. No AI writes alerts. In this demo, test alerts go live to an opt-in Telegram channel and to the team&apos;s own phones.</p>
           </div>
-          <span className="pill grey">Sending switched off in this demo</span>
+          <span className={`pill ${live?.telegram ? "green" : "grey"}`}>{live?.telegram ? "Live test sending on (Telegram)" : "Family SMS not connected yet"}</span>
         </div>
         <div className="grid g-3">
           <div className="card">
@@ -95,6 +116,20 @@ export default function Alerts() {
               </div>
               {voiceMsg && <p className="dim" style={{ fontSize: 11.5, marginTop: 8, textAlign: "center" }}>{voiceMsg}</p>}
             </div>
+            <div style={{ width: "100%", maxWidth: 330, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="ctrl-title" style={{ margin: 0 }}>Live test</div>
+              {live?.telegram || live?.sms ? <>
+                {live.channelUrl && <a className="btn sm ghost" href={live.channelUrl} target="_blank" rel="noreferrer">Join the alert channel on Telegram →</a>}
+                <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Admin token" aria-label="Admin token"
+                  style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--line)", font: "inherit", background: "var(--panel)" }} />
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {live.telegram && <button type="button" className="btn sm" disabled={!token || !!sending} onClick={() => sendLive("telegram")}>{sending === "telegram" ? "Sending…" : `Send ${s.id} to Telegram`}</button>}
+                  {live.sms && <button type="button" className="btn sm ghost" disabled={!token || !!sending} onClick={() => sendLive("sms")}>{sending === "sms" ? "Sending…" : `SMS to ${live.smsRecipients} team phones`}</button>}
+                </div>
+                {sendMsg && <p className={`note ${sendMsg.ok ? "" : "warn"}`} style={{ margin: 0 }}>{sendMsg.text}{sendMsg.link && <> <a href={sendMsg.link} target="_blank" rel="noreferrer">Open message →</a></>}</p>}
+                <p className="dim" style={{ fontSize: 11.5, margin: 0 }}>Messages are marked TEST, use the fixed template above and need the admin token. Anyone can join the channel to receive them.</p>
+              </> : <p className="dim" style={{ fontSize: 12, margin: 0 }}>Live sending turns on when the Telegram bot is set up in Vercel.</p>}
+            </div>
           </div>
           <div className="card">
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}><LevelPill level={s.level} /><span className="dim">{s.id}</span></div>
@@ -105,10 +140,10 @@ export default function Alerts() {
             <div className="ctrl-title">Delivery</div>
             <ol className="steps">
               <li><span><b>Opt-in list</b><span className="muted">Phone numbers registered through the union parishad. None stored in this demo.</span></span></li>
-              <li><span><b>SMS + voice</b><span className="muted">Through a Bangladesh SMS/voice gateway (Twilio for the demo) with Bangla text-to-speech.</span></span></li>
+              <li><span><b>SMS + voice</b><span className="muted">For families: a Bangladesh SMS/voice gateway with Bangla text-to-speech (planned). Live in this demo: an opt-in Telegram channel and SMS to the team&apos;s phones.</span></span></li>
               <li><span><b>Logged</b><span className="muted">Every alert is logged with the pass and numbers that triggered it.</span></span></li>
             </ol>
-            <p className="note warn">Thresholds are starting values. They will be set from the back-test so families keep trusting the calls.</p>
+            <p className="note warn">Thresholds are starting values, tested on the Evidence page; they will be tuned with BWDB and union parishads so families keep trusting the calls.</p>
           </div>
         </div>
       </main>

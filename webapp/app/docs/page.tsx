@@ -5,8 +5,7 @@ import { dataUrl } from "@/lib/data";
 import { useJson } from "@/lib/extra";
 import {
   APIS_EXPOSED, APIS_USED, FEATURES, ORIGINAL_REPO, PERFORMANCE, PITCH, PRODUCT, REPO, ROADMAP, SECURITY, STACK, TEAM,
-  type Member, type Status,
-} from "@/content/docs";
+  type Member, type Status, RECOGNITION } from "@/content/docs";
 
 /* ---------- live data shapes (only the fields this page reads) ---------- */
 interface ModelScore { n: number; positives: number; brier: number | null; precision: number | null; recall: number | null; auc: number }
@@ -337,6 +336,16 @@ export default function Docs() {
                   </div>
                 ))}
               </div>
+              <a href={RECOGNITION.url} target="_blank" rel="noreferrer"
+                style={{ display: "flex", gap: 14, alignItems: "center", marginTop: 16, padding: "14px 18px", borderRadius: 16, textDecoration: "none",
+                  color: "var(--text)", background: "linear-gradient(90deg, #fbf1dc, var(--panel))", border: "1px solid #ecd39a" }}>
+                <span aria-hidden="true" style={{ flex: "none", width: 40, height: 40, borderRadius: 12, display: "grid", placeItems: "center",
+                  background: "#d0901c", color: "#fff", fontSize: 20 }}>★</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <b style={{ fontSize: 15.5 }}>{RECOGNITION.title}</b>
+                  <small style={{ fontSize: 13, color: "var(--mist)" }}>{RECOGNITION.detail} View the team on the official page →</small>
+                </span>
+              </a>
               <p className="docs-note">Builds on our earlier open-source work: <a href={ORIGINAL_REPO} target="_blank" rel="noreferrer">NodiNajar</a>. Commit history is in the <a href="#changelog">changelog</a>.</p>
             </Section>
 
