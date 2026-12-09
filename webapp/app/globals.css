@@ -906,3 +906,11 @@ table.data tr[aria-selected="true"] td { background: var(--river-soft); }
 /* docs: stop wide content from stretching the page on phones */
 .docs-layout > * { min-width: 0; }
 @media (max-width: 1080px) { .docs-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* header: never let the menu cover the title; drop extras when there is no room */
+.header-row { max-width: 1760px; }
+.brand { flex-shrink: 0; }
+.header-row .nav { flex-shrink: 0; }
+@media (max-width: 1700px) { .brand p { display: none; } }
+@media (max-width: 1580px) { .header-row .live { display: none; } }
+@media (max-width: 1250px) { .header-row > .badge { display: none; } }
